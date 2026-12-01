@@ -171,6 +171,9 @@ Route::middleware(['auth', 'verified', 'active'])->group(function () {
         Route::put('/users/{user}', [UsersController::class, 'update'])->name('users.update');
         Route::patch('/users/{user}/toggle-active', [UsersController::class, 'toggleActive'])->name('users.toggle-active');
         Route::post('/users/{user}/send-reset', [UsersController::class, 'sendPasswordReset'])->name('users.send-reset');
+        Route::post('/users/{user}/send-invitation', [UsersController::class, 'resendInvitation'])
+            ->middleware('throttle:6,1')
+            ->name('users.send-invitation');
         Route::put('/users/{user}/permissions', [UsersController::class, 'updatePermissions'])->name('users.permissions.update');
     });
 
