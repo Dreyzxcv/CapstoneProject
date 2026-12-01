@@ -8,7 +8,7 @@ import InputError from '@/Components/InputError';
 import Modal from '@/Components/Modal';
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import {
-    ArrowLeft, KeyRound, Mail, Pencil, PowerOff, Search, Settings2, ShieldCheck, UserPlus, UsersRound, X,
+    ArrowLeft, KeyRound, Mail, Pencil, PowerOff, Search, Settings2, Send, ShieldCheck, UserPlus, UsersRound, X,
 } from 'lucide-react';
 
 interface AreaDef { key: string; label: string; group: string; description: string }
@@ -35,7 +35,8 @@ interface UsersIndexProps {
 }
 
 type StatusKey = 'all' | 'active' | 'inactive' | 'never';
-type ManageView = 'overview' | 'edit' | 'permissions' | 'deactivate' | 'reset';
+type ManageView = 'overview' | 'edit' | 'permissions' | 'deactivate' | 'reset' | 'invite';
+const isPending = (u: UserRow) => u.is_active && u.last_login_at === null;
 
 const statusFilters: { key: StatusKey; label: string; test: (u: UserRow) => boolean }[] = [
     { key: 'all',      label: 'All',             test: () => true },
@@ -156,14 +157,14 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-export default function UsersIndex({ users, availableRoles, can, authId, permissionAreas }: UsersIndexProps) {
+export default function UsersIndex({ users, availableRoles, can, authId, permissionAreas, result }: UsersIndexProps) {
     const [search,       setSearch]       = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusKey>('all');
     const [roleFilter,   setRoleFilter]   = useState<string | null>(null); // null = all roles
     // Single source of truth for the Manage panel. Stores the id only, so the user is
     // always read fresh from the `users` prop and can never go stale after a reload.
     const [manage, setManage] = useState<{ id: number; view: ManageView } | null>(null);
-    const [busy, setBusy] = useState<{ id: number; action: 'toggle' | 'reset' } | null>(null);
+    const [busy, setBusy] = useState<{ id: number; action: 'toggle' | 'reset' | 'invite' } | null>(null);
     const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
     const editForm = useForm({ name: '', email: '', role: '' });
@@ -178,6 +179,11 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
     useEffect(() => {
         if (manage && !managedUser) setManage(null);
     }, [manage, managedUser]);
+
+    useEffect(() => {
+        if (result?.error) setBanner({ type: 'error', message: result.error });
+        else if (result?.success) setBanner({ type: 'success', message: result.success });
+    }, [result?.error, result?.success]);
 
     const query = search.trim().toLowerCase();
     const matchesSearch = (u: UserRow) =>
@@ -227,9 +233,9 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
 
     // The server flashes success/error and the index returns it as `result`.
     function showResult(page: { props: object }) {
-        const result = (page.props as { result?: ActionResult }).result;
-        if (result?.error) setBanner({ type: 'error', message: result.error });
-        else if (result?.success) setBanner({ type: 'success', message: result.success });
+        const flash = (page.props as { result?: ActionResult }).result;
+        if (flash?.error) setBanner({ type: 'error', message: flash.error });
+        else if (flash?.success) setBanner({ type: 'success', message: flash.success });
     }
 
     function showFailure(message: string) {
@@ -312,6 +318,17 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
             preserveScroll: true,
             onSuccess: showResult,
             onError: () => showFailure(`Could not send a reset link to ${user.email}. Please try again.`),
+            onFinish: () => { setBusy(null); setManage(null); },
+        });
+    }
+
+    function runInvitation(user: UserRow) {
+        setBanner(null);
+        setBusy({ id: user.id, action: 'invite' });
+        router.post(route('users.send-invitation', user.id), {}, {
+            preserveScroll: true,
+            onSuccess: showResult,
+            onError: () => showFailure(`Could not send an invitation to ${user.email}. Please try again.`),
             onFinish: () => { setBusy(null); setManage(null); },
         });
     }
@@ -458,18 +475,33 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
                             </span>
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={() => goTo('reset')}
-                            disabled={rowBusy}
-                            className={tileBtn + ' border-gray-200 text-gray-700 hover:bg-gray-50'}
-                        >
-                            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-                            <span>
-                                <span className="block text-sm font-medium">Send password reset link</span>
-                                <span className="block break-all text-xs text-gray-500">Emails a link to {u.email}.</span>
-                            </span>
-                        </button>
+                        {isPending(u) ? (
+                            <button
+                                type="button"
+                                onClick={() => goTo('invite')}
+                                disabled={rowBusy}
+                                className={tileBtn + ' border-gray-200 text-gray-700 hover:bg-gray-50'}
+                            >
+                                <Send className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+                                <span>
+                                    <span className="block text-sm font-medium">Resend setup invitation</span>
+                                    <span className="block break-all text-xs text-gray-500">Account not set up yet. Emails a new link to {u.email}.</span>
+                                </span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => goTo('reset')}
+                                disabled={rowBusy}
+                                className={tileBtn + ' border-gray-200 text-gray-700 hover:bg-gray-50'}
+                            >
+                                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+                                <span>
+                                    <span className="block text-sm font-medium">Send password reset link</span>
+                                    <span className="block break-all text-xs text-gray-500">Emails a link to {u.email}.</span>
+                                </span>
+                            </button>
+                        )}
 
                         <button
                             type="button"
@@ -624,18 +656,32 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
         );
     }
 
-    function renderConfirm(u: UserRow, kind: 'deactivate' | 'reset') {
+    function renderConfirm(u: UserRow, kind: 'deactivate' | 'reset' | 'invite') {
         const working = busy?.id === u.id;
+        const labels = {
+            deactivate: { idle: 'Deactivate', busy: 'Deactivating…' },
+            reset:      { idle: 'Send reset link', busy: 'Sending…' },
+            invite:     { idle: 'Send invitation', busy: 'Sending…' },
+        }[kind];
+        const run = () => (kind === 'deactivate' ? runToggle(u) : kind === 'reset' ? runPasswordReset(u) : runInvitation(u));
+
         return (
             <div>
-                {kind === 'deactivate' ? (
+                {kind === 'deactivate' && (
                     <p className="text-sm text-gray-600">
                         <span className="font-medium">{u.name}</span> will immediately lose access to the system. Their records and audit trail will be preserved.
                     </p>
-                ) : (
+                )}
+                {kind === 'reset' && (
                     <p className="text-sm text-gray-600">
                         A password reset link will be emailed to <span className="break-all font-medium">{u.email}</span>.
                         Their current password keeps working until they use the link.
+                    </p>
+                )}
+                {kind === 'invite' && (
+                    <p className="text-sm text-gray-600">
+                        A new account setup invitation will be emailed to <span className="break-all font-medium">{u.email}</span>.
+                        Any earlier invitation link stops working.
                     </p>
                 )}
                 <div className={footerRow}>
@@ -643,12 +689,10 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
                     <Button
                         type="button"
                         className={footerBtn + (kind === 'deactivate' ? ' bg-red-600 hover:bg-red-700' : '')}
-                        onClick={() => (kind === 'deactivate' ? runToggle(u) : runPasswordReset(u))}
+                        onClick={run}
                         disabled={working}
                     >
-                        {kind === 'deactivate'
-                            ? (working ? 'Deactivating…' : 'Deactivate')
-                            : (working ? 'Sending…' : 'Send reset link')}
+                        {working ? labels.busy : labels.idle}
                     </Button>
                 </div>
             </div>
@@ -661,6 +705,7 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
         permissions: 'Update Permissions',
         deactivate: 'Deactivate Account',
         reset: 'Send Password Reset Link',
+        invite: 'Send Setup Invitation',
     };
 
     return (
@@ -952,6 +997,7 @@ export default function UsersIndex({ users, availableRoles, can, authId, permiss
                             {manage.view === 'permissions' && !managedUser.is_admin && renderPermissions(managedUser)}
                             {manage.view === 'deactivate' && renderConfirm(managedUser, 'deactivate')}
                             {manage.view === 'reset' && renderConfirm(managedUser, 'reset')}
+                            {manage.view === 'invite' && renderConfirm(managedUser, 'invite')}
                         </div>
 
                         {/* Fixed footer (overview only) */}

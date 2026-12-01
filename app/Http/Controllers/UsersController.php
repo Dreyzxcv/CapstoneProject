@@ -9,7 +9,7 @@ use App\Http\Requests\UpdateUserPermissionsRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
@@ -85,19 +85,19 @@ class UsersController extends Controller
         $actorId = $request->user()->id;
 
         $user = DB::transaction(function () use ($data, $audit, $actorId) {
-            // Unknown random password: the person sets their own via the setup link.
+            // Unknown random password: the person sets their own via the invitation link.
             $user = new User([
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => Str::random(64),
                 'is_active' => true,
             ]);
-            // Not mass-assignable; admin-created accounts skip email verification (intentional).
+            // Not mass-assignable; admin-created accounts skip email verification (intentional:
+            // the verified middleware would otherwise block them after setting a password).
             $user->forceFill(['email_verified_at' => now()])->save();
 
             $user->syncRoles([$data['role']]);
 
-            // No password or token is ever recorded.
             $audit->log('user.created', $user, null, [
                 'created_by' => $actorId,
                 'email' => $user->email,
@@ -107,19 +107,78 @@ class UsersController extends Controller
             return $user;
         });
 
-        $email = $user->email;
+        // The transaction has committed; the account exists whatever happens next.
+        if (! $this->sendInvitation($user)) {
+            return redirect()->route('users.index')->with(
+                'error',
+                "Account created for {$user->name}, but the setup invitation could not be sent to {$user->email}. "
+                .'The account exists but cannot be used until an invitation is sent. '
+                .'Use "Resend setup invitation" in the user\'s Manage panel once mail is working.'
+            );
+        }
 
-        // Runs after the redirect is sent, so a slow mail server can't freeze the form.
-        dispatch(function () use ($email) {
+        return redirect()->route('users.index')->with(
+            'success',
+            "Account created for {$user->name}. A setup invitation was sent to {$user->email}. "
+            .'If it doesn\'t arrive, use "Resend setup invitation" in the user\'s Manage panel.'
+        );
+    }
+
+    public function resendInvitation(Request $request, User $user, AuditLogService $audit): RedirectResponse
+    {
+        abort_unless($request->user()?->can('users.manage'), 403);
+
+        if (! $user->isActive()) {
+            return back()->with('error', "{$user->name}'s account is deactivated. Reactivate it before sending an invitation.");
+        }
+
+        // "Pending" = has never signed in. Anyone else should use the password-reset action.
+        if ($user->last_login_at !== null) {
+            return back()->with('error', "{$user->name} has already signed in. Use \"Send password reset link\" instead.");
+        }
+
+        // Same throttle window Password::sendResetLink applies.
+        if (Password::broker()->getRepository()->recentlyCreatedToken($user)) {
+            return back()->with('error', "An invitation was sent to {$user->email} recently. Please wait a minute before sending another.");
+        }
+
+        if (! $this->sendInvitation($user)) {
+            return back()->with('error', "The setup invitation could not be sent to {$user->email}. Please try again later.");
+        }
+
+        $actorId = $request->user()->id;
+        $audit->log('user.invitation_resent', $user, null, ['resent_by' => $actorId, 'email' => $user->email], $actorId);
+
+        return back()->with('success', "A new setup invitation was sent to {$user->email}. Earlier invitation links no longer work.");
+    }
+
+    /**
+     * Issues a fresh broker token and mails it through the invitation notification.
+     * Returns false on failure. Never logs the token or the link.
+     */
+    private function sendInvitation(User $user): bool
+    {
+        $broker = Password::broker();
+
+        try {
+            $token = $broker->createToken($user); // replaces any earlier token; expiry comes from config/auth.php
+            $user->sendAccountSetupNotification($token);
+
+            return true;
+        } catch (Throwable $e) {
+            Log::error('Account setup invitation could not be sent.', [
+                'user_id' => $user->id,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+
             try {
-                Password::sendResetLink(['email' => $email]);
-            } catch (Throwable $e) {
-                report($e); // never log the token
+                $broker->deleteToken($user); // don't leave a valid token nobody received
+            } catch (Throwable) {
             }
-        })->afterResponse();
 
-        return redirect()->route('users.index')
-            ->with('success', "Account created for {$user->name}. A setup link is being sent to {$email}. If it doesn't arrive, use \"Send reset link\" on the user list.");
+            return false;
+        }
     }
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse

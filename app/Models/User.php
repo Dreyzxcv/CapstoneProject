@@ -12,6 +12,7 @@ use Spatie\Permission\Traits\HasRoles;
 use App\Support\AreaPermissions;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Notifications\ResetPasswordNotification;
+use App\Notifications\AccountSetupInvitation;
 
 #[Fillable(['name', 'email', 'password', 'is_active', 'last_login_at'])]
 #[Hidden(['password', 'remember_token'])]
@@ -104,5 +105,10 @@ class User extends Authenticatable
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new ResetPasswordNotification($token));
+    }
+
+    public function sendAccountSetupNotification(string $token): void
+    {
+        $this->notify(new AccountSetupInvitation($token));
     }
 }
