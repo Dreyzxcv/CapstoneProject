@@ -5,9 +5,9 @@ import { Head, Link } from '@inertiajs/react';
 export default function ScanIndex() {
     return (
         <AuthenticatedLayout
-            header={<h2 className="text-xl font-semibold text-gray-800">QR Scanner</h2>}
+            header={<h2 className="text-xl font-semibold text-gray-800">Tag Scanner</h2>}
         >
-            <Head title="Scan QR" />
+            <Head title="Tag Scanner" />
 
             <div className="mx-auto max-w-lg px-4 sm:px-6 lg:px-8">
                 <QrScanner />
