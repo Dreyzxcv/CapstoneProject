@@ -126,7 +126,7 @@ export default function Authenticated({
                 },
                 {
                     href: route('scan.index'),
-                    label: 'Scan QR',
+                    label: 'Tag Scanner',
                     active: route().current('scan.*'),
                     show: hasPermission(permissions, 'assets.scan'),
                     icon: <QrCode className={iconClass} />,

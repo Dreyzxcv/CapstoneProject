@@ -40,6 +40,7 @@ import CoordinatesPickerModal from "@/Components/shared/CoordinatesPickerModal";
 import { CaseDetailsModal } from "@/Components/shared/CaseDetailsCard";
 import { StatusHistoryEntry } from "@/types";
 import { buildStatusTimeline } from "@/lib/statusHistoryTimeline";
+import { formatTime, toTimeInputValue } from "@/lib/time";
 
 interface ShowProps {
     acknowledgementReceipt: { id: number; pdf_path: string } | null;
@@ -1670,6 +1671,9 @@ export default function AssetsShow({
             ? asset.incident.date_of_apprehension.slice(0, 10)
             : "",
         place_of_apprehension: asset.incident?.place_of_apprehension ?? "",
+        time_of_apprehension: toTimeInputValue(asset.incident?.time_of_apprehension),
+        barangay: asset.incident?.barangay ?? "",
+        sitio: asset.incident?.sitio ?? "",
         area: asset.incident?.area ?? "",
         coordinates: asset.incident?.coordinates ?? "",
         has_claimant: (asset.incident?.claimants?.length ?? 0) > 0,
@@ -1718,6 +1722,7 @@ export default function AssetsShow({
         editForm.setData((prev: any) => ({
             ...prev,
             place_of_apprehension: value,
+            barangay: "",
             location_apprehended: value,
         }));
     }
@@ -2377,10 +2382,13 @@ export default function AssetsShow({
                                         <span className="font-medium">Date of Apprehension:</span>{" "}
                                         {new Date(asset.incident.date_of_apprehension).toLocaleDateString()}
                                     </p>
+                                    <p><span className="font-medium">Time of Apprehension:</span>{" "}{formatTime(asset.incident.time_of_apprehension)}</p>
                                     <p>
                                         <span className="font-medium">Place of Apprehension:</span>{" "}
                                         {asset.incident.place_of_apprehension}
                                     </p>
+                                    <p><span className="font-medium">Barangay:</span> {asset.incident.barangay || "—"}</p>
+                                    <p><span className="font-medium">Sitio:</span> {asset.incident.sitio || "—"}</p>
                                     {asset.incident.area && (
                                         <p>
                                             <span className="font-medium">Land Class:</span>{" "}
@@ -3170,22 +3178,6 @@ export default function AssetsShow({
                                 </div>
                             )}
 
-                            {/* Date */}
-                            <div className="space-y-1">
-                                <Label htmlFor="edit-date-apprehension">
-                                    {editIsTurnedOver ? "Date of Turn-Over" : "Date of Apprehension"}
-                                </Label>
-                                <Input
-                                    id="edit-date-apprehension"
-                                    type="date"
-                                    value={editForm.data.date_of_apprehension}
-                                    onChange={(e) =>
-                                        editForm.setData("date_of_apprehension", e.target.value)
-                                    }
-                                />
-                                <InputError message={(editForm.errors as any).date_of_apprehension} />
-                            </div>
-
                             {/* Province / Municipality / Land Class */}
                             <div className="grid gap-3 sm:gap-4 sm:grid-cols-3">
                                 <div className="space-y-1">
@@ -3233,6 +3225,48 @@ export default function AssetsShow({
                                         ))}
                                     </select>
                                     <InputError message={(editForm.errors as any).area} />
+                                </div>
+                            </div>
+
+                            <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit-barangay">Barangay</Label>
+                                    <select id="edit-barangay" value={editForm.data.barangay}
+                                        disabled={!editForm.data.place_of_apprehension}
+                                        onChange={(e) => editForm.setData("barangay", e.target.value)}
+                                        className={selectClass + (!editForm.data.place_of_apprehension ? " opacity-50 cursor-not-allowed" : "")}>
+                                        <option value="">{editForm.data.place_of_apprehension ? "Select barangay…" : "Select a municipality first"}</option>
+                                        {(barangaysByMunicipality[editForm.data.place_of_apprehension] ?? []).map((b) => (
+                                            <option key={b} value={b}>{b}</option>
+                                        ))}
+                                    </select>
+                                    <InputError message={(editForm.errors as any).barangay} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit-sitio">Sitio</Label>
+                                    <Input id="edit-sitio" value={editForm.data.sitio} onChange={(e) => editForm.setData("sitio", e.target.value)} />
+                                    <InputError message={(editForm.errors as any).sitio} />
+                                </div>
+                            </div>
+
+                            <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit-date-apprehension">
+                                        {editIsTurnedOver ? "Date of Turn-Over" : "Date of Apprehension"}
+                                    </Label>
+                                    <Input id="edit-date-apprehension" type="date"
+                                        value={editForm.data.date_of_apprehension}
+                                        onChange={(e) => editForm.setData("date_of_apprehension", e.target.value)} />
+                                    <InputError message={(editForm.errors as any).date_of_apprehension} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit-time-apprehension">
+                                        {editIsTurnedOver ? "Time of Turn-Over" : "Time of Apprehension"}
+                                    </Label>
+                                    <Input id="edit-time-apprehension" type="time"
+                                        value={editForm.data.time_of_apprehension}
+                                        onChange={(e) => editForm.setData("time_of_apprehension", e.target.value)} />
+                                    <InputError message={(editForm.errors as any).time_of_apprehension} />
                                 </div>
                             </div>
 

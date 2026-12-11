@@ -26,6 +26,18 @@ class UpdateAssetRequest extends FormRequest
             'date_of_apprehension'   => ['nullable', 'date_format:Y-m-d'],
             'place_of_apprehension'  => ['nullable', Rule::enum(\App\Enums\Municipality::class)],
             'area'                   => ['nullable', Rule::in(['Timberland', 'Protected Area', 'Alienable & Disposable'])],
+            'time_of_apprehension' => [
+                'sometimes',
+                Rule::requireIf(fn () => filled($this->existingIncident()?->time_of_apprehension)),
+                'nullable', 'date_format:H:i',
+            ],
+            'barangay' => [
+                'sometimes',
+                Rule::requireIf(fn () => filled($this->existingIncident()?->barangay)),
+                'nullable', 'string', 'max:255',
+                Rule::in($this->barangayOptions()),
+            ],
+            'sitio' => ['nullable', 'string', 'max:255'],
             'coordinates'            => ['nullable', 'string', 'max:100'],
             'apprehending_party'     => ['nullable', 'string', 'max:500'],
             'has_claimant' => ['boolean'],
@@ -50,5 +62,18 @@ class UpdateAssetRequest extends FormRequest
     protected function claimantsRequired(): bool
     {
         return $this->boolean('has_claimant') && $this->input('mode') !== 'turned_over';
+    }
+
+    protected function existingIncident()
+    {
+        return $this->route('asset')?->incident;
+    }
+
+    protected function barangayOptions(): array
+    {
+        $municipality = $this->input('place_of_apprehension')
+            ?: $this->existingIncident()?->place_of_apprehension;
+        $all = config('barangays', []);
+        return array_values((array) ($all[$municipality] ?? []));
     }
 }

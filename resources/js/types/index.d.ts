@@ -40,6 +40,9 @@ export interface Incident {
     incident_code: string;
     date_of_apprehension: string;
     place_of_apprehension: string;
+    time_of_apprehension?: string | null;
+    barangay?: string | null;
+    sitio?: string | null;
     area: string | null;
     coordinates: string | null;
     has_claimant: boolean;
@@ -228,3 +231,4 @@ export interface DocumentItem {
     verified_by?: User;
     verified_at: string | null;
 }
+

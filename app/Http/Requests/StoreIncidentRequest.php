@@ -41,6 +41,24 @@ class StoreIncidentRequest extends FormRequest
                 'max:255',
             ],
 
+            'time_of_apprehension' => [
+                'nullable',
+                'date_format:H:i',
+            ],
+
+            'barangay' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::in($this->barangayOptions()),
+            ],
+
+            'sitio' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+
             'area' => [
                 'nullable',
                 'string',
@@ -242,6 +260,10 @@ class StoreIncidentRequest extends FormRequest
             'claimants.required'          => 'Add at least one claimant.',
             'claimants.*.name.required'   => 'Each claimant needs a name.',
             'claimants.*.address.required'=> 'Each claimant needs an address.',
+            'time_of_apprehension.required' => 'Time of apprehension is required.',
+            'time_of_apprehension.date_format' => 'Time of apprehension must be in the format HH:MM.',
+            'barangay.required' => 'Barangay is required.',
+            'barangay.in' => 'Select a valid barangay from the list.',
         ];
     }
 
@@ -282,5 +304,11 @@ class StoreIncidentRequest extends FormRequest
         if (! $this->claimantsRequired()) {
             $this->merge(['claimants' => []]);
         }
+    }
+
+    protected function barangayOptions(): array
+    {
+        $all = config('barangays', []);
+        return array_values((array) ($all[$this->input('place_of_apprehension')] ?? []));
     }
 }
