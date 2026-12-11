@@ -2457,7 +2457,31 @@ export default function AssetsShow({
                                 </span>{" "}
                                 {asset.has_confiscation_order ? "Yes" : "No"}
                             </p>
-                            {(asset.case_number || asset.court_branch || asset.next_hearing_date) && (
+                            {(asset.incident?.cases?.length ?? 0) > 0 && (
+                                <>
+                                    <div className="md:col-span-2 mt-1 border-t border-gray-100 pt-3">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                                            Legal Cases
+                                        </p>
+                                        <p className="text-xs text-gray-500">Shared by all items in this incident.</p>
+                                    </div>
+                                    <ul className="md:col-span-2 space-y-2">
+                                        {asset.incident!.cases!.map((c) => (
+                                            <li key={c.id} className="rounded-md border border-gray-100 p-3">
+                                                <p className="font-medium">{c.case_number || "Case number not yet recorded"}</p>
+                                                {c.charge && <p><span className="font-medium">Charge / Offense:</span> {c.charge}</p>}
+                                                {c.court_branch && <p><span className="font-medium">Court / Branch:</span> {c.court_branch}</p>}
+                                                {c.next_hearing_date && (
+                                                    <p><span className="font-medium">Next Hearing Date:</span>{" "}
+                                                        {new Date(c.next_hearing_date).toLocaleDateString()}</p>
+                                                )}
+                                                {c.case_outcome && <p><span className="font-medium">Outcome:</span> {c.case_outcome}</p>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
+                            )}
+                            {!asset.incident && (asset.case_number || asset.court_branch || asset.next_hearing_date) && (
                                 <>
                                     <div className="md:col-span-2 mt-1 border-t border-gray-100 pt-3">
                                         <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
