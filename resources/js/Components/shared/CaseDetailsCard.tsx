@@ -3,7 +3,8 @@ import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import InputError from "@/Components/InputError";
 import Modal from "@/Components/Modal";
-import { Asset } from "@/types";
+import { CaseListFields, emptyCase, type CaseRow } from "@/Components/shared/CaseListFields";
+import { Asset, IncidentCase } from "@/types";
 import { router, useForm } from "@inertiajs/react";
 import { FormEvent, useState } from "react";
 import { CheckCircle2, AlertTriangle, Scale } from "lucide-react";
@@ -19,6 +20,127 @@ interface CaseDetailsProps {
         updateCaseDetails: boolean;
         resolveCase: boolean;
     };
+}
+
+function toRows(cases: IncidentCase[]): CaseRow[] {
+    return cases.map((c) => ({
+        id: c.id,
+        case_number: c.case_number ?? "",
+        charge: c.charge ?? "",
+        court_branch: c.court_branch ?? "",
+        next_hearing_date: c.next_hearing_date?.slice(0, 10) ?? "",
+        case_outcome: c.case_outcome ?? "",
+    }));
+}
+
+/** Hearing dates that apply to this asset: the incident's cases, else its own field. */
+function hearingDates(asset: CaseDetailsProps["asset"]): string[] {
+    const dates = asset.incident
+        ? (asset.incident.cases ?? []).map((c) => c.next_hearing_date)
+        : [asset.next_hearing_date];
+    return dates.filter((d): d is string => !!d);
+}
+
+// ─── Incident case list ──────────────────────────────────────────────────────
+
+function IncidentCasesContent({ asset, can, onClose, onResolve }: CaseDetailsProps & {
+    onClose?: () => void;
+    onResolve: () => void;
+}) {
+    const [saved, setSaved] = useState(false);
+    const cases = asset.incident?.cases ?? [];
+    const isResolved = asset.current_status === "case_resolved";
+
+    const form = useForm({ cases: cases.length ? toRows(cases) : [emptyCase()] });
+
+    function submit(e: FormEvent) {
+        e.preventDefault();
+        form.post(route("assets.case-details.update", asset.id), {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                // Pick up the ids of newly created cases.
+                const next = (page.props as unknown as { asset: Asset }).asset.incident?.cases ?? [];
+                form.setData("cases", toRows(next));
+                setSaved(true);
+                setTimeout(() => setSaved(false), 3000);
+            },
+        });
+    }
+
+    const lapsed = hearingDates(asset).some((d) => new Date(d) < new Date());
+
+    const footer = (
+        <div className="flex items-center justify-end gap-2">
+            {saved && (
+                <span className="mr-auto flex items-center gap-1.5 text-xs text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Saved successfully
+                </span>
+            )}
+            {can.updateCaseDetails && (
+                <Button type="submit" size="sm" disabled={form.processing}>
+                    {form.processing ? "Saving…" : "Save Case Details"}
+                </Button>
+            )}
+            {can.resolveCase && !isResolved && (
+                <Button type="button" size="sm" variant="outline" onClick={onResolve}
+                    className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                    Resolve Case
+                </Button>
+            )}
+            {onClose && (
+                <Button type="button" size="sm" variant="ghost" onClick={onClose} className="text-gray-500">
+                    Close
+                </Button>
+            )}
+        </div>
+    );
+
+    return (
+        <form onSubmit={submit} className="max-h-[85vh] space-y-4 overflow-y-auto p-6">
+            <div className="flex items-center gap-2">
+                <Scale className="h-4 w-4 text-gray-400" />
+                <h2 className="text-lg font-semibold text-gray-800">Case Details</h2>
+            </div>
+            <p className="text-sm text-gray-500">Shared by all items in this incident.</p>
+
+            {lapsed && (
+                <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                    A hearing date has already passed. Update it if a new date has been set.
+                </p>
+            )}
+
+            {can.updateCaseDetails ? (
+                <CaseListFields
+                    cases={form.data.cases}
+                    onChange={(rows) => form.setData("cases", rows)}
+                    errors={form.errors as Record<string, string>}
+                    showOutcome={isResolved || cases.some((c) => c.case_outcome)}
+                />
+            ) : cases.length === 0 ? (
+                <p className="text-sm text-gray-500">No case details recorded yet.</p>
+            ) : (
+                <ul className="space-y-2 text-sm">
+                    {cases.map((c) => (
+                        <li key={c.id} className="rounded-md border border-gray-100 p-3">
+                            <p className="font-mono">{c.case_number || "—"}</p>
+                            <p>{c.charge || "Charge not recorded"}</p>
+                            <p className="text-gray-500">{c.court_branch || "Court not recorded"}</p>
+                            {c.next_hearing_date && (
+                                <p className={new Date(c.next_hearing_date) < new Date() ? "text-amber-700" : "text-gray-500"}>
+                                    Next hearing: {new Date(c.next_hearing_date).toLocaleDateString("en-PH", { dateStyle: "medium" })}
+                                </p>
+                            )}
+                            {c.case_outcome && <p>Outcome: {c.case_outcome}</p>}
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            {footer}
+        </form>
+    );
 }
 
 // ─── Modal content (shared between modal and standalone) ─────────────────────
@@ -56,6 +178,10 @@ function CaseDetailsContent({ asset, can, onClose }: CaseDetailsProps & { onClos
                 onSuccess: () => onClose?.(),
             });
         }
+    }
+
+    if (asset.incident) {
+        return <IncidentCasesContent asset={asset} can={can} onClose={onClose} onResolve={handleResolveTrial} />;
     }
 
     const hearingDateValue = caseForm.data.next_hearing_date
@@ -296,7 +422,7 @@ export function CaseDetailsModal({ asset, can }: CaseDetailsProps) {
                         Resolved
                     </span>
                 )}
-                {!isResolved && asset.next_hearing_date && new Date(asset.next_hearing_date) < new Date() && (
+                {!isResolved && hearingDates(asset).some((d) => new Date(d) < new Date()) && (
                     <span className="ml-auto text-[10px] font-semibold text-amber-600">
                         Hearing lapsed
                     </span>
