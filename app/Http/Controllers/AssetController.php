@@ -448,7 +448,8 @@ class AssetController extends Controller
             'has_ongoing_case', 'has_confiscation_order',
         ];
         $incidentFields = [
-            'date_of_apprehension', 'place_of_apprehension',
+            'date_of_apprehension', 'time_of_apprehension', 'place_of_apprehension',
+            'barangay', 'sitio',
             'area', 'coordinates', 'apprehending_party',
         ];
 
@@ -478,6 +479,10 @@ class AssetController extends Controller
                 $request->only($incidentFields),
                 fn ($v) => $v !== null,
             );
+
+            if ($request->has('sitio')) {
+                $incidentData['sitio'] = $request->input('sitio'); // allow clearing the optional field
+            }
 
             if ($request->has('has_claimant') && $request->input('mode') !== 'turned_over') {
                 $claimants = $request->boolean('has_claimant')
