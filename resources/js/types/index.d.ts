@@ -38,6 +38,16 @@ export interface IncidentClaimant {
     masked_contact_number: string | null;
 }
 
+export interface IncidentCase {
+    id: number;
+    incident_id: number;
+    case_number: string | null;
+    charge: string | null;
+    court_branch: string | null;
+    next_hearing_date: string | null;
+    case_outcome: string | null;
+}
+
 export interface Incident {
     id: number;
     incident_code: string;
@@ -51,6 +61,7 @@ export interface Incident {
     has_claimant: boolean;
     is_abandoned?: boolean;
     claimants?: IncidentClaimant[];
+    cases?: IncidentCase[];
     apprehending_party: string;
     date_report_submitted: string | null;
 }
@@ -234,4 +245,3 @@ export interface DocumentItem {
     verified_by?: User;
     verified_at: string | null;
 }
-
