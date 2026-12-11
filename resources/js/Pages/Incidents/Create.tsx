@@ -12,6 +12,7 @@ import { Plus, Shield, Trash2, Truck, X, Copy, Calculator, Info } from 'lucide-r
 import CoordinatesPickerModal from '@/Components/shared/CoordinatesPickerModal';
 import { IncidentLocationMap } from '@/Components/shared/IncidentLocationMap';
 import MultiStepWizard from '@/Components/shared/MultiStepWizard';
+import { CaseListFields, emptyCase, type CaseRow } from '@/Components/shared/CaseListFields';
 import { MONTH_NAMES, buildRateMap, periodFromDate, resolveRate } from '@/lib/marketPrice';
 import { formatTime } from '@/lib/time';
 import { todayLocal, formatDob } from '@/lib/dob';
@@ -252,7 +253,8 @@ export default function IncidentsCreate({
         coordinates: '',
         has_claimant: null as boolean | null,
         claimants: [emptyClaimant()] as ClaimantRow[],
-        has_ongoing_case: false as boolean,
+        has_ongoing_case: null as boolean | null,
+        cases: [emptyCase()] as CaseRow[],
         has_confiscation_order: false as boolean,
         has_confiscation_order_file: null as File | null,
         apprehending_parties: ['PENRO Catanduanes MES'] as string[],
@@ -497,6 +499,7 @@ export default function IncidentsCreate({
             data.area &&
             data.coordinates &&
             data.apprehending_parties.some((p) => p.trim() !== '') &&
+            (data.intake_mode === 'turned_over' || data.has_ongoing_case !== null) &&
             (data.intake_mode === 'turned_over' ||
             (data.has_claimant !== null &&
                 (!data.has_claimant ||
@@ -548,6 +551,7 @@ export default function IncidentsCreate({
                         : `claimant:${bad}:dob`;
                 }
             }
+            if (!isTurnedOver && data.has_ongoing_case === null) return 'case_choice';
             if (!isTurnedOver && data.has_confiscation_order && !data.has_confiscation_order_file) {
                 return 'confiscation_file';
             }
@@ -601,6 +605,8 @@ export default function IncidentsCreate({
             claimants: fd.intake_mode !== 'turned_over' && fd.has_claimant
                 ? fd.claimants.map(({ id_type_other, ...c }) => c)
                 : [],
+            has_ongoing_case: fd.has_ongoing_case === true,
+            cases: fd.intake_mode !== 'turned_over' && fd.has_ongoing_case ? fd.cases : [],
         }));
         post(route('incidents.store'), {
             forceFormData: true,
@@ -1223,7 +1229,7 @@ export default function IncidentsCreate({
                                         <TooltipTrigger asChild>
                                             <button
                                                 type="button"
-                                                aria-label="What do the Legal Case options mean?"
+                                                aria-label="What does the confiscation order option mean?"
                                                 className="rounded-full text-gray-400 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                                             >
                                                 <Info className="h-4 w-4" aria-hidden="true" />
@@ -1231,13 +1237,6 @@ export default function IncidentsCreate({
                                         </TooltipTrigger>
                                         <TooltipContent side="right" className="max-w-[300px] space-y-2 text-xs">
                                             <p className="font-semibold">Legal Case options</p>
-                                            <div>
-                                                <p className="font-medium">Ongoing case</p>
-                                                <p className="text-gray-600">
-                                                    Choose this if a court or prosecutor case has been filed and is still unresolved for
-                                                    this apprehension. Leave it as "No ongoing case" if none has been filed.
-                                                </p>
-                                            </div>
                                             <div>
                                                 <p className="font-medium">Confiscation / Forfeiture Order</p>
                                                 <p className="text-gray-600">
@@ -1247,7 +1246,7 @@ export default function IncidentsCreate({
                                                 </p>
                                             </div>
                                             <p className="text-gray-500">
-                                                The two options are independent. Check with your supervisor if unsure.
+                                                The case question and the order are independent. Check with your supervisor if unsure.
                                             </p>
                                         </TooltipContent>
                                     </Tooltip>
@@ -1256,16 +1255,38 @@ export default function IncidentsCreate({
                             <p className="text-sm text-gray-600">Applies to all items in this incident.</p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-4">
-                            <div className="grid gap-3 md:grid-cols-2">
-                                <button type="button" onClick={() => setData('has_ongoing_case', !data.has_ongoing_case)}
-                                    className={`rounded-md border px-4 py-2 text-sm font-medium transition ${
-                                        data.has_ongoing_case
-                                            ? 'border-amber-600 bg-amber-100 text-amber-900'
-                                            : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}>
-                                    {data.has_ongoing_case ? 'Ongoing case' : 'No ongoing case'}
-                                </button>
+                            <div className="space-y-2">
+                                <Label className="block">Has a court or prosecutor case been filed?<span className="text-red-500">*</span></Label>
+                                <div className="flex gap-2">
+                                    {[true, false].map((val) => (
+                                        <button key={String(val)} type="button" aria-pressed={data.has_ongoing_case === val}
+                                            onClick={() => setData('has_ongoing_case', val)}
+                                            className={`flex-1 rounded-md border px-4 py-2 text-sm font-medium transition ${
+                                                data.has_ongoing_case === val
+                                                    ? 'border-amber-600 bg-amber-100 text-amber-900'
+                                                    : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'} ${hl('case_choice')}`}>
+                                            {val ? 'Yes' : 'No'}
+                                        </button>
+                                    ))}
+                                </div>
+                                {data.has_ongoing_case && (
+                                    <>
+                                        <p className="text-xs text-gray-500">
+                                            Fill in what you know. Anything not yet available can be left blank and added later.
+                                        </p>
+                                        <CaseListFields
+                                            cases={data.cases}
+                                            onChange={(cases) => setData('cases', cases)}
+                                            errors={errors as Record<string, string>}
+                                        />
+                                    </>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label className="block">Confiscation / forfeiture order</Label>
                                 <button type="button" onClick={() => setData('has_confiscation_order', !data.has_confiscation_order)}
-                                    className={`rounded-md border px-4 py-2 text-sm font-medium transition ${
+                                    className={`w-full rounded-md border px-4 py-2 text-sm font-medium transition ${
                                         data.has_confiscation_order
                                             ? 'border-red-600 bg-red-100 text-red-900'
                                             : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}>
@@ -1643,7 +1664,7 @@ export default function IncidentsCreate({
                 )}
 
                 {/* Legal case */}
-                {!isTurnedOver && (data.has_ongoing_case || data.has_confiscation_order) && (
+                {!isTurnedOver && (
                     <Card className="border-0 border-amber-100 shadow-sm">
                         <CardHeader className="flex flex-row items-start justify-between gap-3 rounded-t-lg border-b border-amber-100 bg-amber-50">
                             <div>
@@ -1654,7 +1675,14 @@ export default function IncidentsCreate({
                         </CardHeader>
                         <CardContent className="pt-4">
                             <dl className="grid gap-4 sm:grid-cols-2">
-                                <ReviewField label="Ongoing Case" value={data.has_ongoing_case ? 'Ongoing case' : 'No ongoing case'} />
+                                <ReviewField label="Court / Prosecutor Case Filed" value={data.has_ongoing_case ? 'Yes' : 'No'} />
+                                {data.has_ongoing_case && data.cases
+                                    .filter((c) => c.case_number || c.charge || c.court_branch || c.next_hearing_date)
+                                    .map((c, i) => (
+                                        <ReviewField key={i} wide label={`Case ${i + 1}`}
+                                            value={[c.case_number, c.charge, c.court_branch, c.next_hearing_date && `Hearing ${c.next_hearing_date}`]
+                                                .filter(Boolean).join(' · ')} />
+                                    ))}
                                 <ReviewField
                                     label="Confiscation / Forfeiture Order"
                                     value={
@@ -1964,6 +1992,11 @@ export default function IncidentsCreate({
                                             ? savedDraft.data.claimants.map(({ contact_number, ...c }: any) => ({ ...emptyClaimant(), ...c }))
                                             : [emptyClaimant()],
                                         has_confiscation_order_file: null,
+                                        // Drafts saved before case rows existed have no `cases`.
+                                        has_ongoing_case: savedDraft.data.cases
+                                            ? savedDraft.data.has_ongoing_case
+                                            : (savedDraft.data.has_ongoing_case ? true : null),
+                                        cases: savedDraft.data.cases ?? [emptyCase()],
                                         assets: (savedDraft.data.assets ?? []).map((a) => ({
                                             ...a,
                                             pieces: a.pieces.map((p) => ({
