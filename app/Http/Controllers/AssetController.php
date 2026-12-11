@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Support\Arr;
 
 class AssetController extends Controller
 {
@@ -144,6 +145,10 @@ class AssetController extends Controller
             'documents.verifiedBy',
             'statusHistory.changedBy.roles',
         ]);
+
+        if (! ($request->user()?->can('update', $asset) ?? false)) {
+            $asset->incident?->claimants->each->makeHidden(['id_number', 'contact_number']);
+        }
 
         $relatedAssets = Asset::where('asset_code', $asset->asset_code)
             ->where('id', '!=', $asset->id)
@@ -272,19 +277,7 @@ class AssetController extends Controller
             && Storage::disk('local')->exists($r->pdf_path);
 
         return Inertia::render('Assets/Show', [
-            'asset' => $asset->load([
-                'pieces',
-                'documents.uploadedBy',
-                'documents.verifiedBy',
-                'acknowledgementReceipt',
-                'jev',
-                'disposals.donation',
-                'disposals.disposalJev',
-                'incident.claimants',
-                'qrScans.scannedBy',
-                'statusHistory.changedBy.roles',
-                
-            ]),
+            'asset' => $asset,
             'qrPayload' => $qrPayload,
             'allStatusHistory' => $allStatusHistory,
             'qrSvg' => $qrSvg,
@@ -453,6 +446,8 @@ class AssetController extends Controller
             'area', 'coordinates', 'apprehending_party',
         ];
 
+
+
         $asset->loadMissing('incident.claimants');
 
         $snapshot = fn (Asset $a) => $a->only($assetFields)
@@ -493,10 +488,18 @@ class AssetController extends Controller
                 $incidentData['is_abandoned'] = count($claimants) === 0;
 
                 $incident = $asset->incident;
-                $incident->claimants()->delete();
-                if ($claimants) {
-                    $incident->claimants()->createMany($claimants);
+                $keepIds = [];
+                foreach ($claimants as $c) {
+                    $attrs = Arr::only($c, ['name', 'address', 'date_of_birth', 'id_type', 'id_number']);
+                    $existing = isset($c['id']) ? $incident->claimants()->whereKey($c['id'])->first() : null;
+                    if ($existing) {
+                        $existing->update($attrs); 
+                        $keepIds[] = $existing->id;
+                    } else {
+                        $keepIds[] = $incident->claimants()->create($attrs)->id;
+                    }
                 }
+                $incident->claimants()->whereNotIn('id', $keepIds)->delete();
             }
 
             if (! empty($incidentData)) {

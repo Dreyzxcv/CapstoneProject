@@ -14,6 +14,7 @@ import { IncidentLocationMap } from '@/Components/shared/IncidentLocationMap';
 import MultiStepWizard from '@/Components/shared/MultiStepWizard';
 import { MONTH_NAMES, buildRateMap, periodFromDate, resolveRate } from '@/lib/marketPrice';
 import { formatTime } from '@/lib/time';
+import { todayLocal, formatDob } from '@/lib/dob';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,18 +49,12 @@ interface PieceRow {
     serial_number: string;
 }
 
-interface ClaimantRow {
-    name: string;
-    address: string;
-    contact_number: string;
-    id_type: string;
-    id_number: string;
-    id_type_other: boolean;
-}
+interface ClaimantRow { name: string; address: string; date_of_birth: string; id_type: string; id_number: string; id_type_other: boolean; }
+
 const MAX_CLAIMANTS = 20;
 
 function emptyClaimant(): ClaimantRow {
-    return { name: '', address: '', contact_number: '', id_type: '', id_number: '', id_type_other: false };
+    return { name: '', address: '', date_of_birth: '', id_type: '', id_number: '', id_type_other: false };
 }
 
 interface AssetRow {
@@ -506,7 +501,7 @@ export default function IncidentsCreate({
             (data.has_claimant !== null &&
                 (!data.has_claimant ||
                     (data.claimants.length > 0 &&
-                        data.claimants.every((c) => c.name.trim() && c.address.trim()))))) &&
+                        data.claimants.every((c) => c.name.trim() && c.address.trim() && c.date_of_birth))))) &&
             (!data.has_confiscation_order || !!data.has_confiscation_order_file)
         );
     }
@@ -545,9 +540,12 @@ export default function IncidentsCreate({
             if (!data.apprehending_parties.some((p) => p.trim() !== '')) return 'apprehending_party';
             if (!isTurnedOver && data.has_claimant === null) return 'claimant_choice';
             if (!isTurnedOver && data.has_claimant) {
-                const bad = data.claimants.findIndex((c) => !c.name.trim() || !c.address.trim());
+                const bad = data.claimants.findIndex((c) => !c.name.trim() || !c.address.trim() || !c.date_of_birth);
                 if (bad !== -1) {
-                    return data.claimants[bad].name.trim() ? `claimant:${bad}:address` : `claimant:${bad}:name`;
+                    const c = data.claimants[bad];
+                    return !c.name.trim() ? `claimant:${bad}:name`
+                        : !c.address.trim() ? `claimant:${bad}:address`
+                        : `claimant:${bad}:dob`;
                 }
             }
             if (!isTurnedOver && data.has_confiscation_order && !data.has_confiscation_order_file) {
@@ -936,10 +934,11 @@ export default function IncidentsCreate({
                         </div>
 
                         <div className="space-y-2">
-                            <Label>Contact Number</Label>
-                            <Input value={c.contact_number}
-                                onChange={(e) => updateClaimant(i, { contact_number: e.target.value })} />
-                            <InputError message={claimantError(i, 'contact_number')} />
+                            <Label>Date of Birth<span className="text-red-500">*</span></Label>
+                            <Input type="date" value={c.date_of_birth} max={todayLocal()}
+                                className={hl(`claimant:${i}:dob`)}
+                                onChange={(e) => updateClaimant(i, { date_of_birth: e.target.value })} required />
+                            <InputError message={claimantError(i, 'date_of_birth')} />
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
@@ -1178,9 +1177,7 @@ export default function IncidentsCreate({
                     <Card className="border-0 shadow-sm">
                         <CardHeader className="border-b border-gray-100">
                             <CardTitle className="text-base">Claimant</CardTitle>
-                            <p className="text-sm text-gray-600">
-                                Did a claimant or offender come forward? If none, this apprehension will be recorded as <span className="font-semibold text-amber-700">abandoned</span>.
-                            </p>
+                            <p className="text-sm text-gray-600">Did a claimant or offender come forward?</p>
                         </CardHeader>
                         <CardContent className="pt-4 space-y-4">
                             <div className="flex gap-2">
@@ -1190,7 +1187,7 @@ export default function IncidentsCreate({
                                             data.has_claimant === val
                                                 ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
                                                 : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'} ${hl('claimant_choice')}`}>
-                                        {val ? 'With Claimant' : 'Without Claimant (Abandoned)'}
+                                        {val ? 'Yes' : 'No'}
                                     </button>
                                 ))}
                             </div>
@@ -1627,7 +1624,7 @@ export default function IncidentsCreate({
                                         <dl className="grid gap-4 sm:grid-cols-2">
                                             <ReviewField label="Claimant / Offender Name" value={c.name} />
                                             <ReviewField label="Claimant Address" value={c.address} />
-                                            <ReviewField label="Contact Number" value={c.contact_number} />
+                                            <ReviewField label="Date of Birth" value={c.date_of_birth ? formatDob(c.date_of_birth) : ''} />
                                             <ReviewField
                                                 label="Valid ID"
                                                 value={[c.id_type, c.id_number].filter(Boolean).join(' · ')}
@@ -1964,7 +1961,7 @@ export default function IncidentsCreate({
                                         barangay: savedDraft.data.barangay ?? '',
                                         sitio: savedDraft.data.sitio ?? '',
                                         claimants: Array.isArray(savedDraft.data.claimants) && savedDraft.data.claimants.length
-                                            ? savedDraft.data.claimants
+                                            ? savedDraft.data.claimants.map(({ contact_number, ...c }: any) => ({ ...emptyClaimant(), ...c }))
                                             : [emptyClaimant()],
                                         has_confiscation_order_file: null,
                                         assets: (savedDraft.data.assets ?? []).map((a) => ({

@@ -89,7 +89,10 @@ class StoreIncidentRequest extends FormRequest
                 Rule::requiredIf(fn () => $this->claimantsRequired()),
                 'nullable', 'string', 'max:500',
             ],
-            'claimants.*.contact_number' => ['nullable', 'string', 'max:50'],
+            'claimants.*.date_of_birth' => [
+                Rule::requiredIf(fn () => $this->claimantsRequired()),
+                'nullable', 'date_format:Y-m-d', 'before:today', 'after:1900-01-01',
+            ],
             'claimants.*.id_type'        => ['nullable', 'string', 'max:100'],
             'claimants.*.id_number'      => ['nullable', 'string', 'max:100'],
 
@@ -260,6 +263,7 @@ class StoreIncidentRequest extends FormRequest
             'claimants.required'          => 'Add at least one claimant.',
             'claimants.*.name.required'   => 'Each claimant needs a name.',
             'claimants.*.address.required'=> 'Each claimant needs an address.',
+            'claimants.*.date_of_birth.required' => 'Each claimant needs a date of birth.',
             'time_of_apprehension.required' => 'Time of apprehension is required.',
             'time_of_apprehension.date_format' => 'Time of apprehension must be in the format HH:MM.',
             'barangay.required' => 'Barangay is required.',

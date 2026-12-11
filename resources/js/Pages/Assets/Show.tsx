@@ -6,7 +6,7 @@ import { Input } from "@/Components/ui/input";
 import { Label } from "@/Components/ui/label";
 import InputError from "@/Components/InputError";
 import Modal from "@/Components/Modal";
-import { Asset, PageProps } from "@/types";
+import { Asset, IncidentClaimant, PageProps } from "@/types";
 import { documentUrl } from "@/lib/utils";
 import {
     Head,
@@ -33,6 +33,8 @@ import {
     Search,
     X,
     AlertTriangle,
+    Eye,
+    EyeOff,
 } from "lucide-react";
 import { IncidentLocationMap } from "@/Components/shared/IncidentLocationMap";
 import RequiredDocumentsModal from "@/Components/shared/RequiredDocumentsModal";
@@ -41,7 +43,7 @@ import { CaseDetailsModal } from "@/Components/shared/CaseDetailsCard";
 import { StatusHistoryEntry } from "@/types";
 import { buildStatusTimeline } from "@/lib/statusHistoryTimeline";
 import { formatTime, toTimeInputValue } from "@/lib/time";
-
+import { todayLocal, formatDob } from "@/lib/dob";
 interface ShowProps {
     acknowledgementReceipt: { id: number; pdf_path: string } | null;
     asset: Asset & {
@@ -93,14 +95,7 @@ interface ShowProps {
     };
 }
 
-interface ClaimantForm {
-    name: string;
-    address: string;
-    contact_number: string;
-    id_type: string;
-    id_number: string;
-    id_type_other: boolean;
-}
+interface ClaimantForm { id?: number; name: string; address: string; date_of_birth: string; id_type: string; id_number: string; id_type_other: boolean; }
 
 // ─── Piece Detail / Edit Modal ────────────────────────────────────────────────
 
@@ -158,9 +153,7 @@ const VALID_IDS: { label: string; placeholder?: string }[] = [
     { label: "Others" },
 ];
 
-const emptyClaimant = (): ClaimantForm => ({
-    name: '', address: '', contact_number: '', id_type: '', id_number: '', id_type_other: false,
-});
+const emptyClaimant = (): ClaimantForm => ({ name: '', address: '', date_of_birth: '', id_type: '', id_number: '', id_type_other: false });
 
 function PieceModal({
     piece,
@@ -1619,6 +1612,125 @@ function GroupedPiecesTable({
     );
 }
 
+function SensitiveValue({ full, masked }: { full?: string | null; masked?: string | null }) {
+    const [revealed, setRevealed] = useState(false);
+
+    if (!full && !masked) return <span className="text-gray-400">—</span>;
+
+    const canReveal = Boolean(full);
+    return (
+        <span className="inline-flex items-center gap-2">
+            <span className="font-mono tracking-wide">
+                {revealed && full ? full : (masked ?? "—")}
+            </span>
+            {canReveal && (
+                <button
+                    type="button"
+                    onClick={() => setRevealed((r) => !r)}
+                    aria-label={revealed ? "Hide value" : "Reveal value"}
+                    title={revealed ? "Hide" : "Reveal"}
+                    className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                    {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+            )}
+        </span>
+    );
+}
+
+function ClaimantDetailsModal({
+    claimant,
+    position,
+    total,
+    canEdit,
+    onClose,
+    onEdit,
+}: {
+    claimant: IncidentClaimant | null;
+    position: number;
+    total: number;
+    canEdit: boolean;
+    onClose: () => void;
+    onEdit: () => void;
+}) {
+    const rows: Array<{ label: string; value: React.ReactNode }> = claimant
+        ? [
+              { label: "Name", value: claimant.name || "—" },
+              { label: "Date of birth", value: formatDob(claimant.date_of_birth) },
+              { label: "Address", value: claimant.address || "—" },
+              { label: "Valid ID type", value: claimant.id_type || "—" },
+              {
+                  label: "ID number",
+                  value: <SensitiveValue full={claimant.id_number} masked={claimant.masked_id_number} />,
+              },
+          ]
+        : [];
+
+    const hasHiddenValues =
+        claimant &&
+        ((claimant.masked_id_number && !claimant.id_number) ||
+            (claimant.masked_contact_number && !claimant.contact_number));
+
+    return (
+        <Modal show={claimant !== null} onClose={onClose} maxWidth="md">
+            {claimant && (
+                // keyed so reveal toggles reset when switching claimants
+                <div key={claimant.id} className="flex flex-col">
+                    <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 pt-5 pb-4">
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-600">
+                                {total > 1 ? `Claimant ${position} of ${total}` : "Claimant / Offender"}
+                            </p>
+                            <h2 className="mt-0.5 break-words text-lg font-semibold text-gray-900">
+                                {claimant.name}
+                            </h2>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close"
+                            className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <dl className="divide-y divide-gray-100 px-5 py-2">
+                        {rows.map((r) => (
+                            <div key={r.label} className="grid grid-cols-3 gap-3 py-2.5 text-sm">
+                                <dt className="text-gray-500">{r.label}</dt>
+                                <dd className="col-span-2 min-w-0 break-words font-medium text-gray-900">
+                                    {r.value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+
+                    {hasHiddenValues && (
+                        <p className="px-5 pb-3 text-xs text-gray-500">
+                            ID and contact numbers are masked. Only users who can edit this asset can reveal them.
+                        </p>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/50 px-5 py-3">
+                        {canEdit ? (
+                            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onEdit}>
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit in asset form
+                            </Button>
+                        ) : (
+                            <span />
+                        )}
+                        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                            Close
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </Modal>
+    );
+}
+
 export default function AssetsShow({
     acknowledgementReceipt,
     asset,
@@ -1662,6 +1774,7 @@ export default function AssetsShow({
     const [showRequiredDocsModal, setShowRequiredDocsModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [showCoordinatesPicker, setShowCoordinatesPicker] = useState(false);
+        const [viewClaimant, setViewClaimant] = useState<IncidentClaimant | null>(null);
 
     const editForm = useForm({
         location_apprehended: asset.location_apprehended ?? "",
@@ -1679,9 +1792,10 @@ export default function AssetsShow({
         has_claimant: (asset.incident?.claimants?.length ?? 0) > 0,
         claimants: ((asset.incident?.claimants?.length ?? 0) > 0
             ? asset.incident!.claimants!.map((c) => ({
+                id: c.id,
                 name: c.name,
                 address: c.address,
-                contact_number: c.contact_number ?? "",
+                date_of_birth: c.date_of_birth ?? "",
                 id_type: c.id_type ?? "",
                 id_number: c.id_number ?? "",
                 id_type_other: !!c.id_type && !VALID_IDS.some((i) => i.label === c.id_type),
@@ -1972,10 +2086,10 @@ export default function AssetsShow({
                 </div>
 
                 <div className="space-y-1">
-                    <Label>Contact Number</Label>
-                    <Input value={c.contact_number}
-                        onChange={(e) => updateEditClaimant(i, { contact_number: e.target.value })} />
-                    <InputError message={editClaimantError(i, "contact_number")} />
+                    <Label>Date of Birth<span className="text-red-500">*</span></Label>
+                    <Input type="date" value={c.date_of_birth} max={todayLocal()}
+                        onChange={(e) => updateEditClaimant(i, { date_of_birth: e.target.value })} />
+                    <InputError message={editClaimantError(i, "date_of_birth")} />
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -2408,12 +2522,20 @@ export default function AssetsShow({
                                         </span>{" "}
                                         {incidentClaimants.length === 0 ? (
                                             asset.mode !== "turned_over" ? "Abandoned (no known claimant)" : "—"
-                                        ) : incidentClaimants.length === 1 ? (
-                                            incidentClaimants[0].name
                                         ) : (
-                                            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                                            <ul className="mt-1 space-y-1">
                                                 {incidentClaimants.map((c) => (
-                                                    <li key={c.id}>{c.name} — {c.address}</li>
+                                                    <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                        <span>{c.name}</span>
+                                                        <span className="text-gray-500">(DOB: {formatDob(c.date_of_birth)})</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewClaimant(c)}
+                                                            className="text-xs font-medium text-emerald-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded"
+                                                        >
+                                                            View details
+                                                        </button>
+                                                    </li>
                                                 ))}
                                             </ul>
                                         )}
@@ -3546,6 +3668,17 @@ export default function AssetsShow({
                     </div>
                 </div>
             </Modal>
+                        <ClaimantDetailsModal
+                claimant={viewClaimant}
+                position={viewClaimant ? incidentClaimants.findIndex((c) => c.id === viewClaimant.id) + 1 : 0}
+                total={incidentClaimants.length}
+                canEdit={can.edit}
+                onClose={() => setViewClaimant(null)}
+                onEdit={() => {
+                    setViewClaimant(null);
+                    setShowEditModal(true);
+                }}
+            />
             <CoordinatesPickerModal
                 show={showCoordinatesPicker}
                 onClose={() => setShowCoordinatesPicker(false)}
