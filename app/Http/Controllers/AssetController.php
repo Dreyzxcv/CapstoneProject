@@ -135,6 +135,7 @@ class AssetController extends Controller
 
         $asset->load([
             'incident.claimants',
+            'incident.cases',
             'pieces',
             'creator',
             'acknowledgementReceipt.signedByCustodian',
