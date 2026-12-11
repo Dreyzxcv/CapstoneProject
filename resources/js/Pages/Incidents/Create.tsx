@@ -13,6 +13,7 @@ import CoordinatesPickerModal from '@/Components/shared/CoordinatesPickerModal';
 import { IncidentLocationMap } from '@/Components/shared/IncidentLocationMap';
 import MultiStepWizard from '@/Components/shared/MultiStepWizard';
 import { MONTH_NAMES, buildRateMap, periodFromDate, resolveRate } from '@/lib/marketPrice';
+import { formatTime } from '@/lib/time';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -249,6 +250,9 @@ export default function IncidentsCreate({
         intake_mode: '',
         date_of_apprehension: '',
         place_of_apprehension: '',
+        time_of_apprehension: '',
+        barangay: '',
+        sitio: '',
         area: '',
         coordinates: '',
         has_claimant: null as boolean | null,
@@ -429,8 +433,12 @@ export default function IncidentsCreate({
     }
 
     function handleMunicipalityChange(value: string) {
-        setData('place_of_apprehension', value);
-        setData('assets', data.assets.map((a) => ({ ...a, municipality_of_origin: value, location_apprehended: value })));
+        setData((prev) => ({
+            ...prev,
+            place_of_apprehension: value,
+            barangay: '',
+            assets: prev.assets.map((a) => ({ ...a, municipality_of_origin: value, location_apprehended: value })),
+        }));
     }
 
     function handleIntakeModeChange(value: string) {
@@ -488,6 +496,8 @@ export default function IncidentsCreate({
         return !!(
             data.date_of_apprehension &&
             data.date_report_submitted &&
+            data.time_of_apprehension &&
+            data.barangay &&
             data.place_of_apprehension &&
             data.area &&
             data.coordinates &&
@@ -525,10 +535,12 @@ export default function IncidentsCreate({
 
         if (step === 2) {
             const isTurnedOver = data.intake_mode === 'turned_over';
-            if (!data.date_of_apprehension)   return 'date_of_apprehension';
-            if (!data.date_report_submitted)  return 'date_report_submitted';
-            if (!data.place_of_apprehension)  return 'place_of_apprehension';
-            if (!data.area)                   return 'area';
+            if (!data.date_of_apprehension)  return 'date_of_apprehension';
+            if (!data.time_of_apprehension)  return 'time_of_apprehension';
+            if (!data.date_report_submitted) return 'date_report_submitted';
+            if (!data.place_of_apprehension) return 'place_of_apprehension';
+            if (!data.area)                  return 'area';
+            if (!data.barangay)              return 'barangay';
             if (!data.coordinates)            return 'coordinates';
             if (!data.apprehending_parties.some((p) => p.trim() !== '')) return 'apprehending_party';
             if (!isTurnedOver && data.has_claimant === null) return 'claimant_choice';
@@ -1002,13 +1014,20 @@ export default function IncidentsCreate({
                     </CardHeader>
                     <CardContent className="space-y-6 pt-6">
                         {/* Dates */}
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid gap-4 md:grid-cols-3">
                             <div className="space-y-2">
                                 <Label>{isTurnedOver ? 'Date of Turn-Over' : 'Date of Apprehension'}<span className="text-red-500">*</span></Label>
                                 <Input type="date" value={data.date_of_apprehension}
                                     className={hl('date_of_apprehension')}
                                     onChange={(e) => handleDateOfApprehensionChange(e.target.value)} required />
                                 <InputError message={errors.date_of_apprehension} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>{isTurnedOver ? 'Time of Turn-Over' : 'Time of Apprehension'}<span className="text-red-500">*</span></Label>
+                                <Input type="time" value={data.time_of_apprehension}
+                                    className={hl('time_of_apprehension')}
+                                    onChange={(e) => setData('time_of_apprehension', e.target.value)} required />
+                                <InputError message={errors.time_of_apprehension} />
                             </div>
                             <div className="space-y-2">
                                 <Label>{isTurnedOver ? 'Date Submitted (Turn-Over Report)' : 'Date Submitted (Apprehension Report)'}<span className="text-red-500">*</span></Label>
@@ -1046,6 +1065,28 @@ export default function IncidentsCreate({
                                     <option value="Alienable & Disposable">Alienable &amp; Disposable</option>
                                 </select>
                                 <InputError message={errors.area} />
+                            </div>
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-3">
+                            <div className="space-y-2">
+                                <Label>Barangay<span className="text-red-500">*</span></Label>
+                                <select value={data.barangay} onChange={(e) => setData('barangay', e.target.value)}
+                                    disabled={!data.place_of_apprehension}
+                                    className={`${selectClass} ${hl('barangay')} ${!data.place_of_apprehension ? 'opacity-50 cursor-not-allowed' : ''}`} required>
+                                    <option value="" disabled>
+                                        {data.place_of_apprehension ? 'Select barangay…' : 'Select a municipality first'}
+                                    </option>
+                                    {(barangaysByMunicipality[data.place_of_apprehension] ?? []).map((b) => (
+                                        <option key={b} value={b}>{b}</option>
+                                    ))}
+                                </select>
+                                <InputError message={errors.barangay} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Sitio</Label>
+                                <Input value={data.sitio} placeholder="Optional" onChange={(e) => setData('sitio', e.target.value)} />
+                                <InputError message={errors.sitio} />
                             </div>
                         </div>
 
@@ -1123,7 +1164,7 @@ export default function IncidentsCreate({
                         {!isTurnedOver && (
                             <div className="space-y-2">
                                 <Label>Initial Custodian (before PENRO)</Label>
-                                <Input placeholder="e.g. Barangay Tanod / ENRO field officer who first held the item"
+                                <Input placeholder="e.g. Police / ENRO field officer who first held the item"
                                     value={data.initial_custodian_name}
                                     onChange={(e) => setData('initial_custodian_name', e.target.value)} />
                                 <p className="text-xs text-gray-500">Leave blank if PENRO received it directly.</p>
@@ -1525,6 +1566,12 @@ export default function IncidentsCreate({
                                 label={isTurnedOver ? 'Municipality (Place of Turn-Over)' : 'Municipality (Place of Apprehension)'}
                                 value={labelFor(municipalities, data.place_of_apprehension)}
                             />
+                            <ReviewField
+                                label={isTurnedOver ? 'Time of Turn-Over' : 'Time of Apprehension'}
+                                value={formatTime(data.time_of_apprehension) === '—' ? '' : formatTime(data.time_of_apprehension)}
+                            />
+                            <ReviewField label="Barangay" value={data.barangay} />
+                            <ReviewField label="Sitio" value={data.sitio} />
                             <ReviewField label="Land Class" value={data.area} />
                             <ReviewField
                                 label={isTurnedOver ? 'Turn-Over Site Coordinates' : 'Apprehension Site Coordinates'}
@@ -1913,6 +1960,9 @@ export default function IncidentsCreate({
                                 if (savedDraft) {
                                     setData({
                                         ...savedDraft.data,
+                                        time_of_apprehension: savedDraft.data.time_of_apprehension ?? '',
+                                        barangay: savedDraft.data.barangay ?? '',
+                                        sitio: savedDraft.data.sitio ?? '',
                                         claimants: Array.isArray(savedDraft.data.claimants) && savedDraft.data.claimants.length
                                             ? savedDraft.data.claimants
                                             : [emptyClaimant()],
