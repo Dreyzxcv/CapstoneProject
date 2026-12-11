@@ -50,6 +50,11 @@ class Incident extends Model
         return $this->hasMany(IncidentClaimant::class)->orderBy('id');
     }
 
+    public function cases(): HasMany
+    {
+        return $this->hasMany(IncidentCase::class)->orderBy('id');
+    }
+
     protected function timeOfApprehension(): Attribute
     {
         return Attribute::make(
