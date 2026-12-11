@@ -641,6 +641,7 @@ class ReportController extends Controller
                 'options' => collect(AssetStatus::cases())->map(fn ($s) => ['value' => $s->value, 'label' => $s->label()]),
             ],
             'case_number'       => ['key' => 'case_number',       'label' => 'Case Number',       'type' => 'text'],
+            'charge'            => ['key' => 'charge',            'label' => 'Charge / Offense',   'type' => 'text'],
             'court_branch'      => ['key' => 'court_branch',      'label' => 'Court / Branch',     'type' => 'text'],
             'next_hearing_date' => ['key' => 'next_hearing_date', 'label' => 'Next Hearing Date',  'type' => 'date'],
             'appeal_deadline'   => ['key' => 'appeal_deadline',   'label' => 'Appeal Deadline',    'type' => 'date'],
@@ -698,6 +699,23 @@ class ReportController extends Controller
      */
     protected function buildAttributeQuery(array $clauses, string $combinator): \Illuminate\Database\Query\Builder
     {
+        // Case columns come from incident_cases. Assets without an incident
+        // still use their own columns. Several cases are comma-joined, and the
+        // hearing date shown is the earliest one.
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+        $joined  = fn (string $col) => $isPgsql ? "STRING_AGG(c.{$col}, ',')" : "GROUP_CONCAT(c.{$col})";
+        $fromCases = fn (string $expr, string $fallback, string $alias) => "
+            CASE WHEN a.incident_id IS NULL THEN {$fallback}
+                 ELSE (SELECT {$expr} FROM incident_cases c WHERE c.incident_id = a.incident_id)
+            END AS {$alias}";
+
+        $caseCols = implode(',', [
+            $fromCases($joined('case_number'), 'a.case_number', 'case_number'),
+            $fromCases($joined('charge'), 'NULL', 'charge'),
+            $fromCases($joined('court_branch'), 'a.court_branch', 'court_branch'),
+            $fromCases('MIN(c.next_hearing_date)', 'a.next_hearing_date', 'next_hearing_date'),
+        ]);
+
         $assetCols = '
             a.id            AS asset_id,
             a.asset_code,
@@ -713,12 +731,9 @@ class ReportController extends Controller
             a.has_ongoing_case,
             a.has_confiscation_order,
             a.current_status,
-            a.case_number,
-            a.court_branch,
-            a.next_hearing_date,
             a.appeal_deadline,
-            a.created_at
-        ';
+            a.created_at,
+        ' . $caseCols;
 
         // Branch 1: assets that HAVE pieces — one row per piece
         $withPieces = DB::table('asset_pieces AS p')
