@@ -7,6 +7,7 @@ use App\Models\Asset;
 use App\Models\AssetPiece;
 use App\Models\Document;
 use App\Models\Incident;
+use App\Models\IncidentCase;
 use Illuminate\Http\UploadedFile;
 use App\Models\User;
 use App\Services\AuditLogService;
@@ -63,6 +64,16 @@ class CreateIncidentWithAssets
 
             $hasOngoingCase       = (bool) ($incidentData['has_ongoing_case'] ?? false);
             $hasConfiscationOrder = (bool) ($incidentData['has_confiscation_order'] ?? false);
+
+            if (! $isTurnedOver && $hasOngoingCase) {
+                $cases = collect($incidentData['cases'] ?? [])
+                    ->reject(fn ($c) => IncidentCase::isBlank($c))
+                    ->map(fn ($c) => Arr::only($c, ['case_number', 'charge', 'court_branch', 'next_hearing_date']))
+                    ->values()
+                    ->all();
+
+                $incident->cases()->createMany($cases);
+            }
 
             foreach ($assetsData as $index => $assetData) {
                 $pieces = $this->expandPieces($assetData['pieces'] ?? []);
@@ -148,7 +159,7 @@ class CreateIncidentWithAssets
                 }
             }
 
-            $incident->load('assets', 'claimants');
+            $incident->load('assets', 'claimants', 'cases');
 
             $this->auditLogService->log('incident.created', $incident, null, $incident->toArray(), $user->id);
 
