@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class Incident extends Model
 {
@@ -12,6 +13,9 @@ class Incident extends Model
         'incident_code',
         'date_of_apprehension',
         'place_of_apprehension',
+        'time_of_apprehension',
+        'barangay',
+        'sitio',
         'area',
         'coordinates',
         'has_claimant',
@@ -44,5 +48,12 @@ class Incident extends Model
     public function claimants(): HasMany
     {
         return $this->hasMany(IncidentClaimant::class)->orderBy('id');
+    }
+
+    protected function timeOfApprehension(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($value) => $value ? substr($value, 0, 5) : null,
+        );
     }
 }
