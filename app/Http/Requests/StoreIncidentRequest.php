@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 
 use App\Enums\AssetMode;
 use App\Enums\AssetType;
+use App\Models\IncidentCase;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Validation\Validator;
@@ -120,6 +121,13 @@ class StoreIncidentRequest extends FormRequest
             'has_confiscation_order' => [
                 'boolean',
             ],
+
+            // Every case field is optional: details may not be known at intake.
+            'cases'                     => ['nullable', 'array', 'max:' . IncidentCase::MAX_PER_INCIDENT],
+            'cases.*.case_number'       => ['nullable', 'string', 'max:100'],
+            'cases.*.charge'            => ['nullable', 'string', 'max:255'],
+            'cases.*.court_branch'      => ['nullable', 'string', 'max:255'],
+            'cases.*.next_hearing_date' => ['nullable', 'date'],
 
             'has_confiscation_order_file' => [
                 'exclude_if:intake_mode,turned_over',
@@ -307,6 +315,11 @@ class StoreIncidentRequest extends FormRequest
         // "No claimant" / "Turned over": never accept claimant rows.
         if (! $this->claimantsRequired()) {
             $this->merge(['claimants' => []]);
+        }
+
+        // "No case filed" / "Turned over": never accept case rows.
+        if ($this->input('intake_mode') === 'turned_over' || ! $this->boolean('has_ongoing_case')) {
+            $this->merge(['cases' => []]);
         }
     }
 
