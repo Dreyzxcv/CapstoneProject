@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\AuditLogService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Arr;
 
 class CreateIncidentWithAssets
 {
@@ -36,7 +37,7 @@ class CreateIncidentWithAssets
                 ? []
                 : collect($incidentData['claimants'] ?? [])
                     ->filter(fn ($c) => filled($c['name'] ?? null))
-                    ->map(fn ($c) => \Illuminate\Support\Arr::only($c, ['name', 'address', 'contact_number', 'id_type', 'id_number']))
+                    ->map(fn ($c) => Arr::only($c, ['name', 'address', 'date_of_birth', 'id_type', 'id_number']))
                     ->values()
                     ->all();
 

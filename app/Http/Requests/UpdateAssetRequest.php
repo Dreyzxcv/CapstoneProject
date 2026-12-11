@@ -53,7 +53,11 @@ class UpdateAssetRequest extends FormRequest
                 Rule::requiredIf(fn () => $this->claimantsRequired()),
                 'nullable', 'string', 'max:500',
             ],
-            'claimants.*.contact_number' => ['nullable', 'string', 'max:50'],
+            'claimants.*.id' => ['nullable', 'integer'],
+            'claimants.*.date_of_birth' => [
+                Rule::requiredIf(fn () => $this->claimantsRequired()),
+                'nullable', 'date_format:Y-m-d', 'before:today', 'after:1900-01-01',
+            ],
             'claimants.*.id_type'        => ['nullable', 'string', 'max:100'],
             'claimants.*.id_number'      => ['nullable', 'string', 'max:100'],
         ];

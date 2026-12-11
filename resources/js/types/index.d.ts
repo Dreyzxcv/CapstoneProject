@@ -31,8 +31,11 @@ export interface IncidentClaimant {
     name: string;
     address: string;
     contact_number: string | null;
+    date_of_birth: string | null;
     id_type: string | null;
     id_number: string | null;
+    masked_id_number: string | null;
+    masked_contact_number: string | null;
 }
 
 export interface Incident {
