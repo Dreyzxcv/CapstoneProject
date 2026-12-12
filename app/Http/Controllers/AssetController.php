@@ -225,31 +225,16 @@ class AssetController extends Controller
             }
         }
 
-                $documentReviewStatus = (function () use ($asset) {
-            $required = $asset->requiredDocumentTypes();
-            $docs = $asset->documents()
-                ->whereIn('document_type', array_map(fn ($t) => $t->value, $required))
-                ->get()
-                ->groupBy(fn ($d) => $d->getRawOriginal('document_type'))
-                ->map(fn ($group) => $group->sortByDesc('id')->first());
+        $custodyStatuses = $asset->custodyDocumentStatuses();
+        $allCustodyVerified = $asset->hasAllCustodyDocumentsVerified();
 
-            $statuses = collect($required)->map(function ($type) use ($docs) {
-                $doc = $docs->get($type->value);
-                return $doc ? $doc->getRawOriginal('status') : 'missing';
-            });
-
-            $allVerified = $statuses->every(fn ($s) => $s === 'verified');
-            $anyRejected = $statuses->contains('rejected');
-            $anyPending  = $statuses->contains('pending');
-            $anyMissing  = $statuses->contains('missing');
-
-            return [
-                'all_verified' => $allVerified,
-                'any_rejected' => $anyRejected,
-                'can_approve'  => $allVerified,
-                'show_panel' => $allVerified,
-            ];
-        })();
+        $documentReviewStatus = [
+            'all_verified' => $allCustodyVerified,
+            'any_rejected' => in_array('rejected', $custodyStatuses, true),
+            'can_approve'  => $allCustodyVerified,
+            'show_panel'   => $allCustodyVerified,
+            'statuses'     => $custodyStatuses,
+        ];
 
         // Receipt may live on a sibling row of the same asset_code
         $receipt = $asset->acknowledgementReceipt
@@ -315,7 +300,7 @@ class AssetController extends Controller
                 'submitForCustodyReview' => $request->user()->can('submitForCustodyReview', $asset),
                 'submitAapForReview' => $request->user()?->can('submitAapForReview', $asset) ?? false,
                 'resolveCustodyReview'   => $request->user()->can('resolveCustodyReview', $asset),
-                'markStored'        => $request->user()?->can('markStored', $asset) ?? false,
+                'markStored' => ($request->user()?->can('markStored', $asset) ?? false) && $allCustodyVerified,
                 'generateQr'        => $request->user()?->can('generateQr', $asset) ?? false,
                 'updateAap'         => $request->user()?->can('updateAap', $asset) ?? false,
                 'createJev'         => $request->user()?->can('create', \App\Models\Jev::class) ?? false,
@@ -335,7 +320,7 @@ class AssetController extends Controller
             ],
             'aapDocumentUploaded' => $asset->hasAapDocument(),
             'documentReviewStatus' => $documentReviewStatus,
-            'acknowledgementReceipt' => $pdfReady($receipt)
+            'acknowledgementReceipt' => $allCustodyVerified && $pdfReady($receipt)
                 ? ['id' => $receipt->id, 'pdf_path' => $receipt->pdf_path]
                 : null,
         ]);
@@ -549,6 +534,12 @@ class AssetController extends Controller
             'decision' => ['required', 'in:approved,returned'],
             'remarks'  => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if ($validated['decision'] === 'approved' && ! $asset->hasAllCustodyDocumentsVerified()) {
+            return back()->withErrors([
+                'decision' => 'All required documents must be verified before custody review can be approved.',
+            ]);
+        }
 
         $action->execute($asset, $validated['decision'], $validated['remarks'] ?? null);
 
