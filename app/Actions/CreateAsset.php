@@ -16,6 +16,7 @@ use App\Services\AuditLogService;
 use App\Services\PdfDocumentService;
 use App\Services\QrCodeService;
 use Illuminate\Support\Facades\DB;
+use DomainException;
 
 class CreateAsset
 {
@@ -112,6 +113,10 @@ class CreateAsset
 
     public function issueReceiptFor(Asset $asset, ?User $custodian = null): AcknowledgementReceipt
     {
+        if (! $asset->hasAllCustodyDocumentsVerified()) {
+            throw new DomainException('The acknowledgement receipt cannot be issued until all required documents are verified.');
+        }
+
         $receiptNumber = 'AR-'.now()->format('Y').'-'.str_pad((string) $asset->id, 5, '0', STR_PAD_LEFT);
 
         $receipt = AcknowledgementReceipt::create([
