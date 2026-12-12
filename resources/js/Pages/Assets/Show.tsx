@@ -92,6 +92,7 @@ interface ShowProps {
         any_rejected: boolean;
         can_approve: boolean;
         show_panel: boolean;
+        statuses: Record<string, string>;
     };
 }
 
@@ -2826,7 +2827,9 @@ export default function AssetsShow({
                             )}
                             {can.resolveCustodyReview &&
                                 asset.custody_review_status === "pending" &&
-                                documentReviewStatus.can_approve && (
+                                documentReviewStatus.all_verified &&
+                                documentReviewStatus.can_approve &&
+                                documentReviewStatus.show_panel && (
                                     <CustodianReviewPanel asset={asset} />
                                 )}
                         </CardContent>
@@ -2875,10 +2878,9 @@ export default function AssetsShow({
                                 !can.markStored &&
                                 requiredDocumentTypes.length > 0 && (
                                     <p className="text-xs text-amber-700">
-                                        Waiting on document verification before
-                                        this asset can be tagged. Ensure the AAP
-                                        (Scanned Document) is uploaded and
-                                        verified.
+                                        Waiting on document verification before this asset can be tagged. DAO Form,
+                                        Tally Sheet, Seizure Order, AAP (Scanned Document) and Confiscation Order
+                                        must all be verified.
                                     </p>
                                 )}
                             {can.processDisposal &&
