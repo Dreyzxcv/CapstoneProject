@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use App\Enums\DocumentType;
+use App\Enums\DocumentStatus;
 
 class Asset extends Model
 {
@@ -84,8 +86,8 @@ class Asset extends Model
     public function itemLabel(): ?string
     {
         return match ($this->type) {
-            \App\Enums\AssetType::Equipment => $this->equipment_type,
-            \App\Enums\AssetType::Vehicle => $this->vehicle_type,
+            AssetType::Equipment => $this->equipment_type,
+            AssetType::Vehicle => $this->vehicle_type,
             default => $this->species,
         };
     }
@@ -185,13 +187,14 @@ class Asset extends Model
     {
         return match ($this->mode) {
             AssetMode::TurnedOver => [
-                \App\Enums\DocumentType::StcpDocument,
+                DocumentType::StcpDocument,
             ],
             default => [
-                \App\Enums\DocumentType::DaoForm,
-                \App\Enums\DocumentType::TallySheet,
-                \App\Enums\DocumentType::SeizureOrder,
-                \App\Enums\DocumentType::AapDocument,
+                DocumentType::DaoForm,
+                DocumentType::TallySheet,
+                DocumentType::SeizureOrder,
+                DocumentType::AapDocument,
+                DocumentType::ConfiscationOrder,
             ],
         };
     }
@@ -200,12 +203,12 @@ class Asset extends Model
     {
         return match ($this->mode) {
             AssetMode::TurnedOver => [
-                \App\Enums\DocumentType::StcpDocument,
+                DocumentType::StcpDocument,
             ],
             default => [
-                \App\Enums\DocumentType::DaoForm,
-                \App\Enums\DocumentType::TallySheet,
-                \App\Enums\DocumentType::SeizureOrder,
+                DocumentType::DaoForm,
+                DocumentType::TallySheet,
+                DocumentType::SeizureOrder,
             ],
         };
     }
@@ -262,10 +265,10 @@ class Asset extends Model
     public function hasAapDocument(): bool
     {
         return $this->documents()
-            ->where('document_type', \App\Enums\DocumentType::AapDocument->value)
+            ->where('document_type', DocumentType::AapDocument->value)
             ->whereIn('status', [
-                \App\Enums\DocumentStatus::Pending->value,
-                \App\Enums\DocumentStatus::Verified->value,
+                DocumentStatus::Pending->value,
+                DocumentStatus::Verified->value,
             ])
             ->exists();
     }
@@ -273,8 +276,8 @@ class Asset extends Model
     public function hasAapDocumentVerified(): bool
     {
         return $this->documents()
-            ->where('document_type', \App\Enums\DocumentType::AapDocument->value)
-            ->where('status', \App\Enums\DocumentStatus::Verified->value)
+            ->where('document_type', DocumentType::AapDocument->value)
+            ->where('status', DocumentStatus::Verified->value)
             ->exists();
     }
 
@@ -285,5 +288,39 @@ class Asset extends Model
                 ->from('asset_pieces')
                 ->whereColumn('asset_pieces.asset_id', 'assets.id');
         });
+    }
+
+    public function primaryRecord(): self
+    {
+        return static::where('asset_code', $this->asset_code)->orderBy('id')->first() ?? $this;
+    }
+
+    /**
+     * Latest status per custody-gate document type: 'verified' | 'pending' | 'rejected' | 'missing'.
+     */
+    public function custodyDocumentStatuses(): array
+    {
+        $primary = $this->primaryRecord();
+        $types = collect($primary->requiredDocumentTypes());
+
+        $latest = $primary->documents()
+            ->whereIn('document_type', $types->map(fn ($t) => $t->value)->all())
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy(fn ($d) => $d->getRawOriginal('document_type'))
+            ->map(fn ($group) => $group->first());
+
+        return $types->mapWithKeys(function ($type) use ($latest) {
+            $doc = $latest->get($type->value);
+
+            return [$type->value => $doc ? ($doc->getRawOriginal('status') ?? 'pending') : 'missing'];
+        })->all();
+    }
+
+    public function hasAllCustodyDocumentsVerified(): bool
+    {
+        $statuses = $this->custodyDocumentStatuses();
+
+        return $statuses !== [] && collect($statuses)->every(fn ($s) => $s === 'verified');
     }
 }
