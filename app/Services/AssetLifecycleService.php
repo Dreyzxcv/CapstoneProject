@@ -84,6 +84,15 @@ class AssetLifecycleService
             );
         }
 
+        if (
+            $to === AssetStatus::DocumentsVerified
+            && ! $asset->hasAllCustodyDocumentsVerified()
+        ) {
+            throw new DomainException(
+                'Cannot mark documents as verified until all required documents are verified.'
+            );
+        }
+
         return DB::transaction(function () use ($asset, $to, $user, $notes, $auditAction, $syncSiblings) {
             $oldStatus = $asset->current_status;
 
@@ -131,6 +140,10 @@ class AssetLifecycleService
 
     public function resolveCaseBranch(Asset $asset, User $user): Asset
     {
+        if (! $asset->hasAllCustodyDocumentsVerified()) {
+            throw new DomainException('All required documents must be verified before the asset can leave custody review.');
+        }
+
         if ($asset->has_ongoing_case && ! $asset->has_confiscation_order) {
             return $this->transition(
                 $asset,
