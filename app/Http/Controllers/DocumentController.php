@@ -50,6 +50,13 @@ class DocumentController extends Controller
 
         $this->authorize('view', $asset);
 
+        if (
+            str_starts_with($decodedPath, 'documents/receipts/')
+            && ! $asset->hasAllCustodyDocumentsVerified()
+        ) {
+            abort(403, 'The receipt is unavailable until all required documents are verified.');
+        }
+
         $downloadName = $this->resolveDownloadName($decodedPath);
 
         $mimeType = Storage::disk('local')->mimeType($decodedPath);
@@ -335,14 +342,7 @@ class DocumentController extends Controller
                 ->orderBy('id')
                 ->first();
 
-            $allVerified = collect($primary->requiredDocumentTypes())->every(
-                fn ($t) => $primary->documents()
-                    ->where('document_type', $t->value)
-                    ->latest('id')
-                    ->first()?->getRawOriginal('status') === 'verified'
-            );
-
-            if ($allVerified && ! $primary->acknowledgementReceipt()->exists()) {
+            if ($primary->hasAllCustodyDocumentsVerified() && ! $primary->acknowledgementReceipt()->exists()) {
                 app(\App\Actions\CreateAsset::class)->issueReceiptFor($primary, $request->user());
             }
         }
@@ -353,10 +353,7 @@ class DocumentController extends Controller
                 ->orderBy('id')
                 ->first();
 
-            $requiredValues = collect($primary->requiredDocumentTypes())
-                ->map(fn ($t) => $t->value)
-                ->reject(fn ($v) => $v === DocumentType::AapDocument->value);
-
+            $requiredValues = collect($primary->blockingDocumentTypes())->map(fn ($t) => $t->value);
             $type = $document->document_type?->value;
 
             if ($type
