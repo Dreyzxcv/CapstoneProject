@@ -10,6 +10,7 @@ use App\Services\AssetLifecycleService;
 use App\Services\NotificationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use DomainException;
 
 class ResolveCustodyReview
 {
@@ -25,6 +26,10 @@ class ResolveCustodyReview
         if ($decision === 'returned') {
             $this->returnForRevision($asset, $remarks, $actor);
             return;
+        }
+
+        if (! $asset->hasAllCustodyDocumentsVerified()) {
+            throw new DomainException('All required documents must be verified before custody review can be approved.');
         }
 
         $asset->update([
