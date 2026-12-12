@@ -24,7 +24,7 @@ class MarkAssetStored
             throw new DomainException('Asset must be pending custody review before it can be tagged.');
         }
 
-        if (! $asset->hasAllRequiredDocumentsVerified()) {
+        if (! $asset->hasAllRequiredDocumentsVerified() || ! $asset->hasAllCustodyDocumentsVerified()) {
             throw new DomainException('All required documents must be verified before tagging the asset.');
         }
 
