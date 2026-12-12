@@ -187,6 +187,7 @@ export default function RequiredDocumentsModal({
         .join(' · ');
 
     const REQUIRED_TYPE_VALUES = new Set(requiredTypes.map((t) => t.value));
+    const additionalTypes = ADDITIONAL_TYPES.filter((t) => !REQUIRED_TYPE_VALUES.has(t.value));
     const generalEvidence = documents.filter((d) => !d.document_type || !REQUIRED_TYPE_VALUES.has(d.document_type));
 
     // ── Shared render helpers ────────────────────────────────────────────────
@@ -535,13 +536,13 @@ export default function RequiredDocumentsModal({
                                         className="h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-base text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:h-9 sm:text-sm"
                                     >
                                         <option value="">Select type…</option>
-                                        {ADDITIONAL_TYPES.map((t) => (
+                                        {additionalTypes.map((t) => (
                                             <option key={t.value} value={t.value}>{t.label}</option>
                                         ))}
                                     </select>
                                     {evidenceType && (
                                         <p className="mt-1 text-xs text-gray-500">
-                                            {ADDITIONAL_TYPES.find((t) => t.value === evidenceType)?.description}
+                                            {additionalTypes.find((t) => t.value === evidenceType)?.description}
                                         </p>
                                     )}
                                 </div>
@@ -559,7 +560,7 @@ export default function RequiredDocumentsModal({
                                     </label>
                                 )}
 
-                                {pendingUpload && ADDITIONAL_TYPES.some((t) => t.value === pendingUpload.type) &&
+                                {pendingUpload && additionalTypes.some((t) => t.value === pendingUpload.type) &&
                                     renderPendingUpload(false)}
                             </div>
                         )}
