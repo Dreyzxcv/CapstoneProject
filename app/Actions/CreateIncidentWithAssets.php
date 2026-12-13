@@ -117,6 +117,10 @@ class CreateIncidentWithAssets
                     itemNumber: $index + 1,
                 );
 
+                if (! $isTurnedOver && filled($incidentData['confiscation_order_number'] ?? null)) {
+                    $asset->update(['confiscation_order_number' => $incidentData['confiscation_order_number']]);
+                }
+
                 foreach ($pieces as $pieceIndex => $pieceData) {
                     AssetPiece::create([
                         'asset_id'        => $asset->id,
