@@ -57,6 +57,7 @@ interface ShowProps {
     confiscationAuto: boolean;
     hasAllRequiredDocuments: boolean;
     aapDocumentUploaded: boolean;
+    confiscationNumberMissing: boolean;
 
     qrPayload: string | null;
     qrSvg: string | null;
@@ -75,6 +76,7 @@ interface ShowProps {
         signReceipt: boolean;
         markStored: boolean;
         updateAap: boolean;
+        updateConfiscationNumber: boolean;
         generateQr: boolean;
         edit: boolean;
         releaseDonation: boolean;
@@ -1750,6 +1752,7 @@ export default function AssetsShow({
     can,
     hasAllRequiredDocuments,
     aapDocumentUploaded,
+    confiscationNumberMissing,
     documentReviewStatus,
     allStatusHistory,
 }: ShowProps) {
@@ -1760,6 +1763,7 @@ export default function AssetsShow({
             "acknowledgementReceipt",
             "hasAllRequiredDocuments",
             "aapDocumentUploaded",
+            "confiscationNumberMissing",
         ],
     });
 
@@ -1863,6 +1867,16 @@ export default function AssetsShow({
     const [editingAap, setEditingAap] = useState(false);
     const aapForm = useForm({ aap_number: asset.aap_number ?? "" });
 
+    const [editingOrder, setEditingOrder] = useState(false);
+    const orderForm = useForm({ confiscation_order_number: asset.confiscation_order_number ?? "" });
+
+    function submitOrderNumber(e: FormEvent) {
+        e.preventDefault();
+        orderForm.post(route("assets.confiscation-order-number.update", asset.id), {
+            preserveScroll: true,
+            onSuccess: () => setEditingOrder(false),
+        });
+    }
     const [editingStcp, setEditingStcp] = useState(false);
     const stcpForm = useForm({ stcp_number: asset.stcp_number ?? "" });
 
@@ -2458,6 +2472,36 @@ export default function AssetsShow({
                                 </span>{" "}
                                 {asset.has_confiscation_order ? "Yes" : "No"}
                             </p>
+                            {(asset.has_confiscation_order || asset.confiscation_order_number || confiscationNumberMissing) && (
+                                <div>
+                                    <span className="font-medium">Order No.:</span>{" "}
+                                    {editingOrder ? (
+                                        <form onSubmit={submitOrderNumber} className="mt-1 flex items-center gap-2">
+                                            <Input value={orderForm.data.confiscation_order_number} maxLength={100} className="max-w-xs" autoFocus
+                                                aria-label="Order number:"
+                                                onChange={(e) => orderForm.setData("confiscation_order_number", e.target.value)}
+                                                placeholder="Enter order number" />
+                                            <Button type="submit" size="sm"
+                                                disabled={orderForm.processing || !orderForm.data.confiscation_order_number.trim()}>Save</Button>
+                                            <Button type="button" size="sm" variant="outline" onClick={() => setEditingOrder(false)}>Cancel</Button>
+                                        </form>
+                                    ) : (
+                                        <>
+                                            {asset.confiscation_order_number ?? <span className="text-gray-400">Not recorded</span>}
+                                            {can.updateConfiscationNumber && (
+                                                <button type="button"
+                                                    onClick={() => {
+                                                        orderForm.setData("confiscation_order_number", asset.confiscation_order_number ?? "");
+                                                        orderForm.clearErrors();
+                                                        setEditingOrder(true);
+                                                    }}
+                                                    className="ml-2 text-xs font-medium text-emerald-700 hover:underline">Edit</button>
+                                            )}
+                                        </>
+                                    )}
+                                    <InputError message={orderForm.errors.confiscation_order_number} className="mt-1" />
+                                </div>
+                            )}
                             {(asset.incident?.cases?.length ?? 0) > 0 && (
                                 <>
                                     <div className="md:col-span-2 mt-1 border-t border-gray-100 pt-3">
@@ -2756,6 +2800,11 @@ export default function AssetsShow({
                                         No documents uploaded yet.
                                     </p>
                                 )}
+                            {confiscationNumberMissing && asset.custody_review_status !== "approved" && (
+                                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                    Add the order number in Overview before submitting for custody review.
+                                </p>
+                            )}
 
                             {can.submitForCustodyReview && (
                                 <div className="border-t pt-4 space-y-2">
