@@ -138,6 +138,14 @@ class StoreIncidentRequest extends FormRequest
                 'max:10240',
             ],
 
+            'confiscation_order_number' => [
+                'exclude_if:intake_mode,turned_over',
+                Rule::requiredIf(fn () => $this->boolean('has_confiscation_order') || $this->hasFile('has_confiscation_order_file')),
+                'nullable',
+                'string',
+                'max:100',
+            ],
+
             'assets' => [
                 'required',
                 'array',
