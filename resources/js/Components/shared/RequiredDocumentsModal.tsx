@@ -62,6 +62,7 @@ const LINK_BTN = 'inline-flex min-h-[44px] items-center text-xs font-medium text
 const DROPZONE = 'mt-3 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-md border-2 border-dashed border-gray-300 p-3 text-center text-xs text-gray-500 hover:border-emerald-400 hover:text-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600';
 const SHORT = '[@media(max-height:500px)]:hidden';
 
+const NUMBERED_ORDER_TYPES = ['confiscation_order', 'forfeiture_order'];
 const ADDITIONAL_TYPES = [
     { value: 'confiscation_order',          label: 'Confiscation Order',          description: 'Issued by PENRO for automatic confiscation.' },
     { value: 'forfeiture_order',            label: 'Forfeiture Order',            description: 'Court-issued forfeiture of the seized asset.' },
@@ -80,15 +81,17 @@ export default function RequiredDocumentsModal({
     canUpload,
     canVerify,
 }: RequiredDocumentsModalProps) {
-    const uploadForm = useForm<{ document_type: string; file: File | null; aap_number: string; stcp_number: string }>({
+    const uploadForm = useForm<{ document_type: string; file: File | null; aap_number: string; stcp_number: string; confiscation_order_number: string; }>({
         document_type: '',
         file: null,
         aap_number: '',
         stcp_number: '',
+        confiscation_order_number: '',
     });
 
     const [aapNumber, setAapNumber] = useState('');
     const [stcpNumber, setStcpNumber] = useState('');
+    const [orderNumber, setOrderNumber] = useState('');
     const [evidenceType, setEvidenceType] = useState('');
 
     const verifyForm = useForm<{ decision: string; remarks: string }>({
@@ -135,6 +138,7 @@ export default function RequiredDocumentsModal({
             file: pendingUpload.file,
             aap_number: pendingUpload.type === 'aap_document' ? aapNumber : '',
             stcp_number: pendingUpload.type === 'stcp_document' ? stcpNumber : '',
+            confiscation_order_number: NUMBERED_ORDER_TYPES.includes(pendingUpload.type) ? orderNumber : '',
         });
         uploadForm.post(route('assets.required-documents.store', assetId), {
             forceFormData: true,
@@ -146,6 +150,7 @@ export default function RequiredDocumentsModal({
                 setAapNumber('');
                 setStcpNumber('');
                 setEvidenceType('');
+                setOrderNumber('');
             },
         });
     }
@@ -247,6 +252,19 @@ export default function RequiredDocumentsModal({
                     </div>
                 )}
 
+                {NUMBERED_ORDER_TYPES.includes(pendingUpload.type) && (
+                    <div className="mt-3">
+                        <label htmlFor="order-number" className="mb-1 block text-xs font-medium text-emerald-800">
+                            Order number <span className="text-red-500">*</span>
+                        </label>
+                        <input id="order-number" type="text" maxLength={100} value={orderNumber}
+                            onChange={(e) => setOrderNumber(e.target.value)} className={FIELD} />
+                        {uploadForm.errors.confiscation_order_number && (
+                            <p className="mt-1 text-xs text-red-600">{uploadForm.errors.confiscation_order_number}</p>
+                        )}
+                    </div>
+                )}
+
                 <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row">
                     <Button type="button" size="sm" variant="outline" className={ACTION_BTN} onClick={cancelUpload}>
                         Cancel
@@ -259,7 +277,8 @@ export default function RequiredDocumentsModal({
                         disabled={
                             uploadForm.processing ||
                             (isAap && !aapNumber.trim()) ||
-                            (isStcp && !stcpNumber.trim())
+                            (isStcp && !stcpNumber.trim()) ||
+                            (NUMBERED_ORDER_TYPES.includes(pendingUpload.type) && !orderNumber.trim())
                         }
                     >
                         {uploadForm.processing ? 'Uploading…' : 'Confirm Upload'}
