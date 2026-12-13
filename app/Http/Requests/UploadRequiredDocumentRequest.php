@@ -30,6 +30,12 @@ class UploadRequiredDocumentRequest extends FormRequest
                 'string',
                 'max:100',
             ],
+            'confiscation_order_number' => [
+                Rule::requiredIf(in_array($this->input('document_type'), ['confiscation_order', 'forfeiture_order'], true)),
+                'nullable',
+                'string',
+                'max:100',
+            ],
         ];
     }
 }
