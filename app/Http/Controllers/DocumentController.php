@@ -215,6 +215,11 @@ class DocumentController extends Controller
                 ->update(['stcp_number' => $stcpNumber]);
         }
 
+        if (in_array($type->value, ['confiscation_order', 'forfeiture_order'], true)) {
+            Asset::where('asset_code', $asset->asset_code)
+                ->update(['confiscation_order_number' => $request->validated('confiscation_order_number')]);
+        }
+
         foreach ($siblingIds as $siblingId) {
             Document::create([
                 'attachable_type' => Asset::class,
