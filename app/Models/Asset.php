@@ -45,6 +45,7 @@ class Asset extends Model
         'mode',
         'has_ongoing_case',
         'has_confiscation_order',
+        'confiscation_order_number',
         'case_number',
         'court_branch',
         'next_hearing_date',
