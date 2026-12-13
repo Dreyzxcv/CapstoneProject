@@ -311,6 +311,7 @@ class AssetController extends Controller
                 'processDisposal'   => $request->user()?->can('create', \App\Models\Disposal::class) ?? false,
                 'uploadEvidence'    => $request->user()?->can('documents.upload') ?? false,
                 'verifyDocuments'   => $request->user()?->can('documents.verify') ?? false,
+                'updateConfiscationNumber' => $request->user()?->can('updateConfiscationNumber', $asset) ?? false,
                 'issueJevOut'       => $request->user()?->can('jev.create') ?? false,
                 'uploadJevOut'      => $request->user()?->can('jev.upload') ?? false,
                 'edit'              => $request->user()?->can('update', $asset) ?? false,
@@ -319,6 +320,11 @@ class AssetController extends Controller
                     && ($request->user()?->can('editAssetInformation', $asset) ?? false),
             ],
             'aapDocumentUploaded' => $asset->hasAapDocument(),
+            'confiscationNumberMissing' => blank($asset->confiscation_order_number)
+                && $asset->documents()
+                    ->whereIn('document_type', ['confiscation_order', 'forfeiture_order'])
+                    ->whereIn('status', ['pending', 'verified'])
+                    ->exists(),
             'documentReviewStatus' => $documentReviewStatus,
             'acknowledgementReceipt' => $allCustodyVerified && $pdfReady($receipt)
                 ? ['id' => $receipt->id, 'pdf_path' => $receipt->pdf_path]
@@ -374,6 +380,23 @@ class AssetController extends Controller
         $auditLog->log('asset.stcp_number_updated', $asset, $before, $after, $request->user()->id);
 
         return back()->with('success', 'STCP No. updated.');
+    }
+
+    public function updateConfiscationOrderNumber(Request $request, Asset $asset, \App\Services\AuditLogService $auditLog, \App\Services\AssetInfoHistoryService $history): RedirectResponse
+    {
+        $this->authorize('updateConfiscationNumber', $asset);
+
+        $data = $request->validate(['confiscation_order_number' => ['required', 'string', 'max:100']]);
+        $before = $asset->only('confiscation_order_number');
+
+        Asset::where('asset_code', $asset->asset_code)->update($data);
+
+        $after = $asset->fresh()->only('confiscation_order_number');
+
+        $history->record($asset, $history->diff($before, $after, ['confiscation_order_number' => 'Confiscation / Forfeiture Order No.']), $request->user()->id);
+        $auditLog->log('asset.confiscation_order_number_updated', $asset, $before, $after, $request->user()->id);
+
+        return back()->with('success', 'Order number updated.');
     }
 
     public function markStored(Asset $asset, MarkAssetStored $action): RedirectResponse
