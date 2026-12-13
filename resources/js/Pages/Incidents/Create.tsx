@@ -257,6 +257,7 @@ export default function IncidentsCreate({
         cases: [emptyCase()] as CaseRow[],
         has_confiscation_order: false as boolean,
         has_confiscation_order_file: null as File | null,
+        confiscation_order_number: '',
         apprehending_parties: ['PENRO Catanduanes MES'] as string[],
         initial_custodian_name: '',
         date_report_submitted: '',
@@ -505,7 +506,8 @@ export default function IncidentsCreate({
                 (!data.has_claimant ||
                     (data.claimants.length > 0 &&
                         data.claimants.every((c) => c.name.trim() && c.address.trim() && c.date_of_birth))))) &&
-            (!data.has_confiscation_order || !!data.has_confiscation_order_file)
+            (!data.has_confiscation_order || !!data.has_confiscation_order_file) &&
+            (data.intake_mode === 'turned_over' || !data.has_confiscation_order || !!data.confiscation_order_number.trim())
         );
     }
     function canProceedStep3() {
@@ -554,6 +556,9 @@ export default function IncidentsCreate({
             if (!isTurnedOver && data.has_ongoing_case === null) return 'case_choice';
             if (!isTurnedOver && data.has_confiscation_order && !data.has_confiscation_order_file) {
                 return 'confiscation_file';
+            }
+            if (!isTurnedOver && data.has_confiscation_order && !data.confiscation_order_number.trim()) {
+                return 'confiscation_number';
             }
             return 'next_btn';
         }
@@ -607,6 +612,8 @@ export default function IncidentsCreate({
                 : [],
             has_ongoing_case: fd.has_ongoing_case === true,
             cases: fd.intake_mode !== 'turned_over' && fd.has_ongoing_case ? fd.cases : [],
+            has_confiscation_order_file: fd.intake_mode !== 'turned_over' && fd.has_confiscation_order ? fd.has_confiscation_order_file : null,
+            confiscation_order_number: fd.intake_mode !== 'turned_over' && fd.has_confiscation_order ? fd.confiscation_order_number : '',
         }));
         post(route('incidents.store'), {
             forceFormData: true,
@@ -1297,63 +1304,48 @@ export default function IncidentsCreate({
                             {data.has_confiscation_order && (
                                 <div className="space-y-2">
                                     <Label htmlFor="confiscation-order-file">
-                                        Confiscation / Forfeiture Order Document
-                                        <span className="text-red-500">*</span>
+                                        Confiscation / Forfeiture Order Document<span className="text-red-500">*</span>
                                     </Label>
                                     {data.has_confiscation_order_file ? (
                                         <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2.5">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                {/* simple PDF icon */}
-                                                <svg className="h-4 w-4 shrink-0 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                                    <polyline points="14 2 14 8 20 8"/>
-                                                </svg>
-                                                <span className="text-sm font-medium text-red-900 truncate">
-                                                    {data.has_confiscation_order_file.name}
-                                                </span>
-                                                <span className="text-xs text-red-600 shrink-0">
-                                                    ({(data.has_confiscation_order_file.size / 1024).toFixed(0)} KB)
-                                                </span>
-                                            </div>
-                                            <button
-                                                type="button"
+                                            <span className="truncate text-sm font-medium text-red-900">
+                                                {data.has_confiscation_order_file.name} ({(data.has_confiscation_order_file.size / 1024).toFixed(0)} KB)
+                                            </span>
+                                            <button type="button" aria-label="Remove file"
                                                 onClick={() => setData('has_confiscation_order_file', null)}
-                                                className="ml-3 shrink-0 text-red-400 hover:text-red-600 transition"
-                                            >
+                                                className="ml-3 shrink-0 text-red-400 transition hover:text-red-600">
                                                 <X className="h-4 w-4" />
                                             </button>
                                         </div>
                                     ) : (
-                                        <label
-                                            htmlFor="confiscation-order-file"
-                                            className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-red-200 bg-red-50 px-4 py-6 text-center hover:border-red-400 hover:bg-red-50 transition ${hl('confiscation_file')}`}
-                                        >
-                                            <svg className="h-6 w-6 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                                <polyline points="14 2 14 8 20 8"/>
-                                                <line x1="12" y1="18" x2="12" y2="12"/>
-                                                <line x1="9" y1="15" x2="15" y2="15"/>
-                                            </svg>
+                                        <label htmlFor="confiscation-order-file"
+                                            className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-md border-2 border-dashed border-red-200 bg-red-50 px-4 py-6 text-center transition hover:border-red-400 ${hl('confiscation_file')}`}>
                                             <span className="text-sm font-medium text-red-700">Click to upload PDF</span>
                                             <span className="text-xs text-red-500">PDF only · max 10 MB</span>
-                                            <input
-                                                id="confiscation-order-file"
-                                                type="file"
-                                                accept="application/pdf"
-                                                className="sr-only"
+                                            <input id="confiscation-order-file" type="file" accept="application/pdf" className="sr-only"
                                                 onChange={(e) => {
-                                                    const file = e.target.files?.[0] ?? null;
-                                                    setData('has_confiscation_order_file', file);
-                                                    // reset input so the same file can be re-selected after removal
+                                                    setData('has_confiscation_order_file', e.target.files?.[0] ?? null);
                                                     e.target.value = '';
-                                                }}
-                                            />
+                                                }} />
                                         </label>
                                     )}
-                                    <p className="text-xs text-gray-500">
-                                        Upload a scanned copy of the confiscation or forfeiture order.
-                                    </p>
                                     <InputError message={(errors as Record<string, string>).has_confiscation_order_file} />
+                                </div>
+                            )}
+                            {data.has_confiscation_order && data.has_confiscation_order_file && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="confiscation-order-number">
+                                        Confiscation / Forfeiture Order Number<span className="text-red-500">*</span>
+                                    </Label>
+                                    <Input
+                                        id="confiscation-order-number"
+                                        maxLength={100}
+                                        value={data.confiscation_order_number}
+                                        className={hl('confiscation_number')}
+                                        onChange={(e) => setData('confiscation_order_number', e.target.value)}
+                                        required
+                                    />
+                                    <InputError message={(errors as Record<string, string>).confiscation_order_number} />
                                 </div>
                             )}
                         </CardContent>
@@ -1683,6 +1675,9 @@ export default function IncidentsCreate({
                                             value={[c.case_number, c.charge, c.court_branch, c.next_hearing_date && `Hearing ${c.next_hearing_date}`]
                                                 .filter(Boolean).join(' · ')} />
                                     ))}
+                                {data.has_confiscation_order && (
+                                    <ReviewField label="Order Number" value={data.confiscation_order_number} />
+                                )}
                                 <ReviewField
                                     label="Confiscation / Forfeiture Order"
                                     value={
@@ -1992,6 +1987,7 @@ export default function IncidentsCreate({
                                             ? savedDraft.data.claimants.map(({ contact_number, ...c }: any) => ({ ...emptyClaimant(), ...c }))
                                             : [emptyClaimant()],
                                         has_confiscation_order_file: null,
+                                        confiscation_order_number: savedDraft.data.confiscation_order_number ?? '',
                                         // Drafts saved before case rows existed have no `cases`.
                                         has_ongoing_case: savedDraft.data.cases
                                             ? savedDraft.data.has_ongoing_case
