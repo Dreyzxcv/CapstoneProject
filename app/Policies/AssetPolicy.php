@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Asset;
 use App\Models\User;
 use App\Enums\AssetStatus;
+use App\Enums\DocumentStatus;
 
 class AssetPolicy
 {
@@ -58,6 +59,10 @@ class AssetPolicy
             return false;
         }
 
+        if ($this->missingOrderNumber($asset)) {
+            return false;
+        }
+
         return true;
     }
 
@@ -72,11 +77,17 @@ class AssetPolicy
         return $user->can('assets.generate_qr')
             && $asset->hasAapDocument();
     }
-    
+
     public function updateAap(User $user, Asset $asset): bool
     {
         return $user->can('assets.update_aap')
             && $asset->hasAapDocument()
+            && ! $this->informationLocked($user, $asset);
+    }
+
+    public function updateConfiscationNumber(User $user, Asset $asset): bool
+    {
+        return ($user->can('documents.upload') || $user->can('assets.update'))
             && ! $this->informationLocked($user, $asset);
     }
 
@@ -92,6 +103,15 @@ class AssetPolicy
             && $asset->hasAapDocument()
             && ! blank($asset->aap_number)
             && ! $asset->aap_review_requested;
+    }
+
+    private function missingOrderNumber(Asset $asset): bool
+    {
+        return blank($asset->confiscation_order_number)
+            && $asset->documents()
+                ->whereIn('document_type', ['confiscation_order', 'forfeiture_order'])
+                ->whereIn('status', [DocumentStatus::Pending->value, DocumentStatus::Verified->value])
+                ->exists();
     }
 
     private function informationLocked(User $user, Asset $asset): bool
