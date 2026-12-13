@@ -117,6 +117,7 @@ export interface Asset {
     mode: string;
     has_ongoing_case: boolean;
     has_confiscation_order: boolean;
+    confiscation_order_number: string | null;
     appeal_deadline: string | null;
     current_status: string;
     qr_code_token: string;
